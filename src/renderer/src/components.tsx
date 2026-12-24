@@ -1,9 +1,12 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import QRCode from 'qrcode'
-import { PURPOSES } from '../../shared/constants'
+import { CATEGORIES, PURPOSES } from '../../shared/constants'
 import { formatDash } from '../../shared/money'
 import type { LedgerEntry, ScopeTotals } from '../../shared/types'
-import { call, formatTime, projectName, short, useAction, useTreasury, type Action } from './lib'
+import { Glyph, Icon, type IconName } from './icons'
+import { call, formatClock, formatDay, projectName, RESERVE_NAME, short, shortDash, splitDash, useAction, useTreasury, type Action } from './lib'
+
+export type Tone = 'good' | 'warn' | 'bad' | 'info'
 
 export function Card (props: { title?: ReactNode, actions?: ReactNode, children: ReactNode, className?: string }) {
   return (
@@ -14,43 +17,42 @@ export function Card (props: { title?: ReactNode, actions?: ReactNode, children:
   )
 }
 
-export function Money (props: { value: bigint, sign?: boolean, className?: string }) {
-  const [whole, fraction] = formatDash(props.value).split('.')
+/** `pad` keeps the decimal points of a column in line, the empty digits are only hinted */
+export function Money (props: { value: bigint, sign?: boolean, pad?: boolean, className?: string }) {
+  const { value } = props
+  const { whole, fraction, zeros } = splitDash(value)
 
-  return <span className={`money ${props.className ?? ''}`}>{props.sign === true && props.value > 0n ? '+' : ''}{whole}<small>.{fraction}</small></span>
-}
+  if (value === 0n) {
+    return <span className={`money nothing ${props.className ?? ''}`}>0</span>
+  }
 
-export function Stat (props: { label: string, value: bigint | null, hint?: string, big?: boolean }) {
   return (
-    <div className={props.big === true ? 'stat stat-big' : 'stat'}>
-      <span className='label'>{props.label}</span>
-      {props.value != null ? <Money value={props.value} /> : <span>—</span>}
-      {props.hint != null && <span className='muted'>{props.hint}</span>}
-    </div>
+    <span className={`money ${props.className ?? ''}`} title={`${formatDash(value)} DASH`}>
+      {value < 0n ? '−' : props.sign === true ? '+' : ''}{whole}<span className='fraction'>.{fraction}</span>{props.pad === true && zeros !== '' && <span className='zeros' aria-hidden='true'>{zeros}</span>}
+    </span>
   )
 }
 
+/** Only what happened is shown, a row of zeros says nothing */
 export function Totals (props: { totals: ScopeTotals, transfers?: boolean }) {
   const { totals } = props
+  const values: Array<[string, bigint]> = [
+    ['Received', totals.received], ['From DAO proposals', totals.receivedDao], ['Donations', totals.receivedDonations], ['Sent', totals.sent], ['Network fees', totals.fees],
+    ...(props.transfers === true ? [['Moved in', totals.transfersIn], ['Moved out', totals.transfersOut]] as Array<[string, bigint]> : [])
+  ]
+  const shown = values.filter(([, value]) => value !== 0n)
 
-  return (
-    <div className='stats'>
-      <Stat label='Received' value={totals.received} />
-      <Stat label='From DAO proposals' value={totals.receivedDao} />
-      <Stat label='Donations' value={totals.receivedDonations} />
-      <Stat label='Sent' value={totals.sent} />
-      <Stat label='Network fees' value={totals.fees} />
-      {props.transfers === true && <Stat label='Moved in / out internally' value={totals.transfersIn - totals.transfersOut} />}
-    </div>
-  )
+  return shown.length === 0 ? null : <div className='stats'>{shown.map(([label, value]) => <div className='stat' key={label}><span>{label}</span><Money value={value} /></div>)}</div>
 }
 
-export function Badge (props: { tone?: 'good' | 'warn' | 'bad' | 'info', children: ReactNode, title?: string }) {
+export function Badge (props: { tone?: Tone, children: ReactNode, title?: string }) {
   return <span className={`badge ${props.tone ?? ''}`} title={props.title}>{props.children}</span>
 }
 
-export function Notice (props: { tone: 'good' | 'warn' | 'bad' | 'info', children: ReactNode }) {
-  return <div className={`notice ${props.tone}`} role={props.tone === 'bad' ? 'alert' : 'status'}>{props.children}</div>
+const NOTICE_ICONS: Record<Tone, IconName> = { good: 'check', warn: 'warn', bad: 'warn', info: 'info' }
+
+export function Notice (props: { tone: Tone, children: ReactNode }) {
+  return <div className={`notice ${props.tone}`} role={props.tone === 'bad' ? 'alert' : 'status'}><Icon name={NOTICE_ICONS[props.tone]} /><div>{props.children}</div></div>
 }
 
 export function Result (props: { action: Action }) {
@@ -63,63 +65,134 @@ export function Result (props: { action: Action }) {
   return done != null ? <Notice tone='good'>{done}</Notice> : null
 }
 
-export function Field (props: { label: string, hint?: string, children: ReactNode }) {
-  return <label className='field'><span className='label'>{props.label}</span>{props.children}{props.hint != null && <span className='muted'>{props.hint}</span>}</label>
+export function Empty (props: { title: string, children: ReactNode, action?: ReactNode }) {
+  return <div className='empty'><strong>{props.title}</strong><p>{props.children}</p>{props.action}</div>
 }
 
-export function PasswordField (props: { label?: string, hint?: string, value: string, onChange: (value: string) => void, autoFocus?: boolean }) {
+export function Tabs<T extends string> (props: { items: Array<{ id: T, label: string, count?: number }>, value: T, onChange: (id: T) => void }) {
   return (
-    <Field label={props.label ?? 'Master password'} hint={props.hint}>
-      <input type='password' autoComplete='off' value={props.value} autoFocus={props.autoFocus} onChange={event => props.onChange(event.target.value)} />
-    </Field>
-  )
-}
-
-export function Modal (props: { title: string, onClose: () => void, children: ReactNode, wide?: boolean }) {
-  const { onClose } = props
-
-  useEffect(() => {
-    const close = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', close)
-
-    return () => window.removeEventListener('keydown', close)
-  }, [onClose])
-
-  return (
-    <div className='backdrop'>
-      <div className={props.wide === true ? 'modal wide' : 'modal'} role='dialog' aria-modal='true' aria-label={props.title}>
-        <header className='card-head'><h2>{props.title}</h2><button className='ghost' aria-label='Close' onClick={onClose}>✕</button></header>
-        {props.children}
-      </div>
+    <div className='tabs' role='tablist'>
+      {props.items.map(({ id, label, count }) => <button key={id} type='button' role='tab' aria-selected={id === props.value} onClick={() => props.onChange(id)}>{label}{count != null && count > 0 && <small>{count}</small>}</button>)}
     </div>
   )
 }
 
-/** A form in a dialog that closes itself after success */
-export function FormModal (props: { title: string, submit: string, onClose: () => void, onSubmit: () => Promise<void>, children: ReactNode, danger?: boolean }) {
-  const action = useAction()
-  const submit = async (event: FormEvent): Promise<void> => {
-    event.preventDefault()
+export function Menu (props: { label: string, children: ReactNode, trigger?: ReactNode, disabled?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const anchor = useRef<HTMLDivElement>(null)
 
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+
+    const outside = (event: Event): void => {
+      if (anchor.current?.contains(event.target as Node) !== true) {
+        setOpen(false)
+      }
+    }
+    const escape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        setOpen(false)
+      }
+    }
+    window.addEventListener('pointerdown', outside)
+    window.addEventListener('keydown', escape)
+
+    return () => {
+      window.removeEventListener('pointerdown', outside)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [open])
+
+  return (
+    <div className='menu-anchor' ref={anchor}>
+      <button type='button' className={props.trigger == null ? 'square' : ''} aria-label={props.trigger == null ? props.label : undefined} aria-expanded={open} disabled={props.disabled} onClick={() => setOpen(!open)}>{props.trigger ?? <Icon name='more' />}</button>
+      {open && <div className='popover' onClick={() => setOpen(false)}>{props.children}</div>}
+    </div>
+  )
+}
+
+export function Field (props: { label: string, hint?: ReactNode, tone?: 'good' | 'bad', children: ReactNode }) {
+  return <label className='field'><span className='label'>{props.label}</span>{props.children}{props.hint != null && <span className={`hint ${props.tone ?? ''}`}>{props.hint}</span>}</label>
+}
+
+export function PasswordField (props: { label?: string, hint?: ReactNode, tone?: 'good' | 'bad', value: string, onChange: (value: string) => void, autoFocus?: boolean }) {
+  const [visible, setVisible] = useState(false)
+
+  return (
+    <Field label={props.label ?? 'Master password'} hint={props.hint} tone={props.tone}>
+      <span className='with-button'>
+        <input type={visible ? 'text' : 'password'} autoComplete='off' spellCheck={false} value={props.value} autoFocus={props.autoFocus} onChange={event => props.onChange(event.target.value)} />
+        <button type='button' className='square' aria-label={visible ? 'Hide' : 'Show'} aria-pressed={visible} onClick={event => { event.preventDefault(); setVisible(!visible) }}><Icon name='eye' /></button>
+      </span>
+    </Field>
+  )
+}
+
+const MIN_PASSWORD = 10
+
+export const isNewPassword = (password: string, repeated: string): boolean => password.length >= MIN_PASSWORD && password === repeated
+
+/** Tells while typing what would be refused after sending */
+export function NewPassword (props: { password: string, repeated: string, onPassword: (value: string) => void, onRepeated: (value: string) => void, label?: string }) {
+  const { password, repeated } = props
+  const missing = MIN_PASSWORD - password.length
+
+  return (
+    <div className='grid-2'>
+      <PasswordField label={props.label ?? 'Master password'} value={password} onChange={props.onPassword} tone={password !== '' && missing <= 0 ? 'good' : undefined}
+        hint={password === '' ? 'At least 10 characters' : missing > 0 ? `${missing} more to go` : 'Long enough'} />
+      <PasswordField label='Repeat it' value={repeated} onChange={props.onRepeated} tone={repeated === '' ? undefined : repeated === password ? 'good' : password.startsWith(repeated) ? undefined : 'bad'}
+        hint={repeated === '' || (password.startsWith(repeated) && repeated !== password) ? ' ' : repeated === password ? 'The passwords match' : 'The passwords are different'} />
+    </div>
+  )
+}
+
+/** The native dialog keeps the focus inside and the page behind it inactive */
+export function Modal (props: { title: ReactNode, name?: string, onClose: () => void, children: ReactNode, footer?: ReactNode, kind?: 'wide' | 'drawer', onSubmit?: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const submit = (event: FormEvent): void => {
+    event.preventDefault()
+    props.onSubmit?.()
+  }
+
+  useEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+
+    return () => element?.close()
+  }, [])
+
+  return (
+    <dialog ref={dialog} className={props.kind ?? ''} aria-label={props.name ?? String(props.title)} onCancel={event => { event.preventDefault(); props.onClose() }}>
+      <header className='dialog-head'><h2 className='ellipsis'>{props.title}</h2><button type='button' className='square' aria-label='Close' onClick={props.onClose}><Icon name='close' /></button></header>
+      <form onSubmit={submit}>
+        <div className='dialog-body'>{props.children}</div>
+        {props.footer != null && <footer className='dialog-foot'>{props.footer}</footer>}
+      </form>
+    </dialog>
+  )
+}
+
+/** A form in a dialog that closes itself after success */
+export function FormModal (props: { title: string, submit: string, busy?: string, onClose: () => void, onSubmit: () => Promise<void>, children: ReactNode, danger?: boolean, disabled?: boolean }) {
+  const action = useAction()
+  const submit = async (): Promise<void> => {
     if (await action.run(props.onSubmit)) {
       props.onClose()
     }
   }
 
   return (
-    <Modal title={props.title} onClose={props.onClose}>
-      <form className='stack' onSubmit={event => { void submit(event) }}>
-        {props.children}
-        <Result action={action} />
-        <div className='row end'>
-          <button type='button' className='ghost' onClick={props.onClose}>Cancel</button>
-          <button type='submit' className={props.danger === true ? 'danger' : 'primary'} disabled={action.busy}>{action.busy ? 'Working…' : props.submit}</button>
-        </div>
-      </form>
+    <Modal title={props.title} onClose={props.onClose} onSubmit={() => { void submit() }} footer={
+      <>
+        <button type='button' className='ghost' onClick={props.onClose}>Cancel</button>
+        <button type='submit' className={props.danger === true ? 'danger' : 'primary'} disabled={action.busy || props.disabled}>{action.busy ? props.busy ?? 'Working…' : props.submit}</button>
+      </>
+    }>
+      {props.children}
+      <Result action={action} />
     </Modal>
   )
 }
@@ -128,14 +201,14 @@ export function PasswordModal (props: { title: string, text: ReactNode, submit: 
   const [password, setPassword] = useState('')
 
   return (
-    <FormModal title={props.title} submit={props.submit} onClose={props.onClose} onSubmit={async () => await props.onSubmit(password)}>
-      <div>{props.text}</div>
+    <FormModal title={props.title} submit={props.submit} disabled={password === ''} onClose={props.onClose} onSubmit={async () => await props.onSubmit(password)}>
+      <p className='soft'>{props.text}</p>
       <PasswordField value={password} onChange={setPassword} autoFocus />
     </FormModal>
   )
 }
 
-export function Copy (props: { value: string, label?: string }) {
+export function Copy (props: { value: string, label?: string, className?: string }) {
   const [copied, setCopied] = useState(false)
   const copy = async (): Promise<void> => {
     await navigator.clipboard.writeText(props.value)
@@ -143,89 +216,120 @@ export function Copy (props: { value: string, label?: string }) {
     setTimeout(() => setCopied(false), 1_500)
   }
 
-  return <button type='button' className='ghost small' title={props.value} onClick={() => { void copy() }}>{copied ? 'Copied' : props.label ?? 'Copy'}</button>
+  return (
+    <button type='button' className={props.className ?? (props.label != null ? 'small' : 'square tiny')} aria-label={props.label ?? 'Copy'} title={copied ? 'Copied' : 'Copy'} onClick={event => { event.stopPropagation(); event.preventDefault(); void copy() }}>
+      <Icon name={copied ? 'check' : 'copy'} size={15} />{props.label != null && (copied ? 'Copied' : props.label)}
+    </button>
+  )
+}
+
+/** Groups of four are how people compare an address with another screen */
+export function AddressChunks (props: { value: string }) {
+  return <span className='chunks select' aria-label={props.value}>{props.value.match(/.{1,4}/g)?.map((part, index) => <b key={index}>{part}</b>)}</span>
 }
 
 export function Qr (props: { value: string }) {
   const [image, setImage] = useState<string | null>(null)
 
   useEffect(() => {
-    void QRCode.toDataURL(props.value, { width: 220, margin: 2, color: { dark: '#120f33', light: '#ffffff' } }).then(setImage)
+    void QRCode.toDataURL(props.value, { width: 392, margin: 2, color: { dark: '#120f33', light: '#ffffff' } }).then(setImage)
   }, [props.value])
 
   return image != null ? <img className='qr' src={image} alt={`QR code of ${props.value}`} /> : <div className='qr' />
 }
 
-export function PurposeInput (props: { value: string, onChange: (value: string) => void }) {
+function Suggested (props: { label: string, hint?: string, value: string, options: readonly string[], onChange: (value: string) => void }) {
+  const id = `list-${props.label.toLowerCase()}`
+
   return (
-    <Field label='Purpose' hint='Pick one or type your own'>
-      <input list='purposes' value={props.value} maxLength={100} onChange={event => props.onChange(event.target.value)} />
-      <datalist id='purposes'>{PURPOSES.map(purpose => <option key={purpose} value={purpose} />)}</datalist>
+    <Field label={props.label} hint={props.hint}>
+      <input list={id} value={props.value} maxLength={100} onChange={event => props.onChange(event.target.value)} />
+      <datalist id={id}>{props.options.map(option => <option key={option} value={option} />)}</datalist>
     </Field>
   )
 }
 
-export function ProjectSelect (props: { value: string | null, onChange: (value: string | null) => void, label?: string }) {
+export const PurposeInput = (props: { value: string, onChange: (value: string) => void }) => <Suggested label='Purpose' hint='Pick one or type your own' options={PURPOSES} {...props} />
+export const CategoryInput = (props: { value: string, onChange: (value: string) => void }) => <Suggested label='Category' options={CATEGORIES} {...props} />
+
+export function ProjectSelect (props: { value: string | null, onChange: (value: string | null) => void, label?: string, balances?: boolean }) {
   const view = useTreasury()
+  const balance = (value: bigint): string => props.balances === true ? ` · ${shortDash(value)} DASH` : ''
 
   return (
     <Field label={props.label ?? 'Project'}>
       <select value={props.value ?? ''} onChange={event => props.onChange(event.target.value === '' ? null : event.target.value)}>
-        <option value=''>Treasury reserve (no project)</option>
-        {view.projects.filter(project => !project.archived || project.id === props.value).map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+        <option value=''>{RESERVE_NAME}{balance(view.reserve.balance)}</option>
+        {view.projects.filter(project => !project.archived || project.id === props.value).map(project => <option key={project.id} value={project.id}>{project.name}{balance(project.totals.balance)}</option>)}
       </select>
     </Field>
   )
 }
 
-const DIRECTIONS = { incoming: 'Received', outgoing: 'Sent', internal: 'Internal transfer', mixed: 'Shared' }
+export const ProjectGlyph = (props: { id: string | null, size?: number }) => <Glyph seed={props.id ?? 'reserve'} size={props.size} />
+
+const DIRECTIONS = { incoming: 'Received', outgoing: 'Sent', internal: 'Moved between own addresses', mixed: 'Shared transaction' }
+const DIRECTION_ICONS: Record<LedgerEntry['direction'], IconName> = { incoming: 'receive', outgoing: 'send', internal: 'transactions', mixed: 'transactions' }
 
 export function signedAmount (entry: LedgerEntry): bigint {
   return entry.direction === 'outgoing' ? -entry.amount : entry.amount
 }
 
-export function TransactionTable (props: { entries: LedgerEntry[], onSelect: (entry: LedgerEntry) => void, scoped?: boolean }) {
+export function entryTitle (entry: LedgerEntry): string {
+  return entry.note !== '' ? entry.note : entry.category !== '' ? entry.category : /asset.?lock/i.test(entry.type) ? 'Converted to Platform credits' : DIRECTIONS[entry.direction]
+}
+
+export function DirectionIcon (props: { entry: LedgerEntry }) {
+  return <span className={`direction ${props.entry.direction}`}><Icon name={DIRECTION_ICONS[props.entry.direction]} size={16} /></span>
+}
+
+/** One line per transaction, grouped by day. A final state is normal and needs no mark */
+export function TransactionList (props: { entries: LedgerEntry[], onSelect: (entry: LedgerEntry) => void, compact?: boolean, scoped?: boolean, empty?: string }) {
   const view = useTreasury()
 
   if (props.entries.length === 0) {
-    return <p className='muted'>{view.core.lastSync == null ? 'The history was not loaded yet.' : 'No transactions.'}</p>
+    return <Empty title={view.core.lastSync == null ? 'The history is not loaded yet' : 'No transactions'}>{view.core.lastSync == null ? 'It appears after the first connection to the network.' : props.empty ?? 'Payments show up here seconds after they are sent to one of your addresses.'}</Empty>
   }
 
   return (
-    <table>
-      <thead><tr><th>Date</th><th>Type</th><th>Project</th><th>Note</th><th>Status</th><th className='right'>Amount, DASH</th></tr></thead>
-      <tbody>
-        {props.entries.map(entry => (
-          <tr key={entry.txid} className='clickable' tabIndex={0} onClick={() => props.onSelect(entry)} onKeyDown={event => { if (event.key === 'Enter') { props.onSelect(entry) } }}>
-            <td>{entry.time != null ? formatTime(entry.time) : 'Pending'}</td>
-            <td><span className={`dot ${entry.direction}`} />{DIRECTIONS[entry.direction]}{entry.source === 'dao' && <> <Badge tone='info'>DAO</Badge></>}</td>
-            <td>{entry.projectIds.map(id => projectName(view, id)).join(', ')}</td>
-            <td className='ellipsis'>{[entry.category, entry.note].filter(Boolean).join(' · ') || <span className='muted'>{short(entry.txid, 6)}</span>}</td>
-            <td><Confirmations entry={entry} /></td>
-            <td className='right'><Money value={signedAmount(entry)} sign={entry.direction !== 'internal' || props.scoped === true} className={entry.direction} />{entry.uncertainty != null && <span title={entry.uncertainty}> ≈</span>}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className={props.compact === true ? 'entries compact' : 'entries'}>
+      {props.entries.flatMap((entry, index) => {
+        const day = formatDay(entry.time)
+        const first = index === 0 || formatDay(props.entries[index - 1].time) !== day
+        const place = entry.projectIds.map(id => projectName(view, id)).join(', ')
+
+        return [
+          first && <div className='day' key={`${day}-${index}`}>{day}</div>,
+          <button key={entry.txid} type='button' className='entry' onClick={() => props.onSelect(entry)}>
+            <DirectionIcon entry={entry} />
+            <span><span className='title'><span className='ellipsis'>{entryTitle(entry)}</span>{entry.source === 'dao' && <Badge tone='info'>DAO</Badge>}{!isFinal(entry) && <Confirmations entry={entry} />}</span><small className='ellipsis'>{entry.time != null && formatClock(entry.time)}{props.compact === true ? ` · ${place}` : entry.note !== '' && entry.category !== '' ? ` · ${entry.category}` : ''}</small></span>
+            <span className='where soft ellipsis'>{props.scoped === true ? <span className='mono muted'>{short(entry.txid, 6)}</span> : place}</span>
+            <span><Money value={signedAmount(entry)} pad sign={entry.direction === 'incoming' || props.scoped === true} className={entry.direction} />{entry.uncertainty != null && <span title={entry.uncertainty}> ≈</span>}</span>
+          </button>
+        ]
+      })}
+    </div>
   )
 }
+
+const isFinal = (entry: LedgerEntry): boolean => entry.chainLocked || entry.confirmations >= 6
 
 export function Confirmations (props: { entry: LedgerEntry }) {
   const { confirmations, chainLocked, instantLocked } = props.entry
 
-  if (chainLocked) {
-    return <Badge tone='good' title={`${confirmations} confirmations`}>ChainLock</Badge>
+  if (chainLocked || confirmations >= 6) {
+    return <Badge tone='good' title={`${confirmations} confirmations`}>Final</Badge>
   }
 
-  if (confirmations > 0) {
-    return <Badge tone={confirmations >= 6 ? 'good' : 'warn'}>{confirmations} conf.</Badge>
+  if (instantLocked) {
+    return <Badge tone='good' title='InstantSend: the network will not accept another spend of these coins'>Instantly locked</Badge>
   }
 
-  return instantLocked ? <Badge tone='info'>InstantSend</Badge> : <Badge tone='warn'>Unconfirmed</Badge>
+  return <Badge tone='warn'>{confirmations > 0 ? `${confirmations} of 6 confirmations` : 'Unconfirmed'}</Badge>
 }
 
 export function OpenLink (props: { kind: 'transaction' | 'website', value: string, children: ReactNode }) {
   const action = useAction()
 
-  return <button type='button' className='link' title={action.error ?? undefined} onClick={() => { void action.run(async () => { await call('app.openLink', { kind: props.kind, value: props.value }) }) }}>{props.children} ↗</button>
+  return <button type='button' className='link' title={action.error ?? undefined} onClick={() => { void action.run(async () => { await call('app.openLink', { kind: props.kind, value: props.value }) }) }}>{props.children}<Icon name='external' size={14} /></button>
 }

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useState } from 'react'
 import type { Bridge, Channel, Input, Output } from '../../shared/api'
+import { formatDash } from '../../shared/money'
 import type { TreasuryView } from '../../shared/types'
 
 declare global {
@@ -57,14 +58,43 @@ export function useTreasury (): TreasuryView {
   return view
 }
 
+/** Thousands apart and no empty digits, at least two decimals. Exact, nothing is rounded */
+export function splitDash (value: bigint): { whole: string, fraction: string, zeros: string } {
+  const [whole, digits] = formatDash(value < 0n ? -value : value).split('.')
+  const fraction = digits.replace(/0+$/, '').padEnd(2, '0')
+
+  return { whole: whole.replace(/\B(?=(\d{3})+$)/g, '\u202f'), fraction, zeros: digits.slice(fraction.length) }
+}
+
+export function shortDash (value: bigint): string {
+  const { whole, fraction } = splitDash(value)
+
+  return `${value < 0n ? '−' : ''}${whole}.${fraction}`
+}
+
 export const RESERVE_NAME = 'Treasury reserve'
 
 export function projectName (view: TreasuryView, id: string | null): string {
   return id == null ? RESERVE_NAME : view.projects.find(project => project.id === id)?.name ?? 'Unknown project'
 }
 
-export function formatTime (time: number | null): string {
-  return time == null ? '—' : new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+// The interface is in English, so the dates are too, whatever the system speaks
+const DATE_TIME = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+const CLOCK = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+
+export const formatTime = (time: number | null): string => time == null ? '—' : DATE_TIME.format(time)
+export const formatDate = (time: number): string => DATE.format(time)
+export const formatClock = (time: number): string => CLOCK.format(time)
+
+export function formatDay (time: number | null): string {
+  if (time == null) {
+    return 'Waiting for the network'
+  }
+
+  const day = formatDate(time)
+
+  return day === formatDate(Date.now()) ? 'Today' : day === formatDate(Date.now() - 86_400_000) ? 'Yesterday' : day
 }
 
 export function ago (time: number | null): string {
@@ -76,5 +106,7 @@ export function ago (time: number | null): string {
 
   return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : formatTime(time)
 }
+
+export const plural = (count: number, one: string, many: string = `${one}s`): string => `${count} ${count === 1 ? one : many}`
 
 export const short = (value: string, size: number = 8): string => value.length <= size * 2 + 1 ? value : `${value.slice(0, size)}…${value.slice(-size)}`

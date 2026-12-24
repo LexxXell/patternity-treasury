@@ -5,6 +5,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import electron from 'electron'
 import { _electron, type ElectronApplication, type Page } from 'playwright-core'
 
 const [output, mnemonicFile] = process.argv.slice(2)
@@ -22,8 +23,9 @@ function check (name: string, passed: boolean, details: unknown = ''): void {
 
 async function launch (profile: string): Promise<{ app: ElectronApplication, page: Page, errors: string[] }> {
   const app = await _electron.launch({
-    executablePath: join(root, 'node_modules/electron/dist/electron'),
-    args: [root, `--user-data-dir=${profile}`, ...(process.env.E2E_VISIBLE == null ? ['--ozone-platform=headless'] : [])]
+    // Outside of Electron the package exports the path of its program
+    executablePath: electron as unknown as string,
+    args: [root, `--user-data-dir=${profile}`, ...(process.env.E2E_VISIBLE == null && process.platform === 'linux' ? ['--ozone-platform=headless'] : [])]
   })
   const page = await app.firstWindow()
   const errors: string[] = []
@@ -31,9 +33,22 @@ async function launch (profile: string): Promise<{ app: ElectronApplication, pag
   page.on('pageerror', error => errors.push(error.message))
   page.setDefaultTimeout(20_000)
   await page.waitForSelector('h1')
+  await resize(app, 1320, 860)
 
   return { app, page, errors }
 }
+
+async function resize (app: ElectronApplication, width: number, height: number): Promise<void> {
+  await app.evaluate(({ BrowserWindow }, [width, height]) => { BrowserWindow.getAllWindows()[0].setContentSize(width, height) }, [width, height])
+}
+
+/** Nothing may be wider than the window, a cut amount is a wrong amount */
+async function fits (page: Page, name: string): Promise<void> {
+  const wide = await page.evaluate(() => Array.from(document.querySelectorAll('.main, .main > div, dialog, .dialog-body, .card, .welcome')).filter(element => element.scrollWidth > element.clientWidth + 1).map(element => element.className))
+  check(`${name} fits the window`, wide.length === 0, wide)
+}
+
+const open = async (page: Page, name: string): Promise<void> => await page.getByRole('navigation').getByRole('button', { name, exact: true }).first().click()
 
 async function create (): Promise<void> {
   const profile = mkdtempSync(join(tmpdir(), 'patternity-treasury-ui-'))
@@ -41,61 +56,79 @@ async function create (): Promise<void> {
 
   try {
     await page.screenshot({ path: join(output, '01-start.png') })
-    await page.getByRole('button', { name: /Create new treasury/ }).click()
-    await page.getByRole('button', { name: 'Generate 24 words' }).click()
+    await page.getByRole('button', { name: /Create a treasury/ }).click()
+    await page.getByRole('button', { name: 'Show the phrase' }).click()
     await page.locator('.phrase li').first().waitFor()
     const words = await page.locator('.phrase li').allTextContents()
     check('24 words are shown', words.length === 24)
     await page.getByRole('button', { name: 'I wrote it down' }).click()
-
     await page.locator('.grid-3').waitFor()
+    check('the phrase left the screen', await page.locator('.phrase').count() === 0)
 
     for (const label of await page.locator('.grid-3 .label').allTextContents()) {
       await page.getByLabel(label, { exact: true }).fill(words[Number(label.split(' ')[1]) - 1])
     }
 
+    await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByLabel('Treasury name').fill('Patternity')
     await page.getByLabel('Network').selectOption('testnet')
     await page.locator('input[type=password]').nth(0).fill(PASSWORD)
     await page.locator('input[type=password]').nth(1).fill('different password')
-    await page.getByRole('button', { name: 'Create treasury' }).click()
-    check('different passwords are refused', await page.getByRole('alert').textContent() === 'The master passwords are different')
+    check('different passwords are refused', await page.getByText('The passwords are different').count() === 1 && await page.getByRole('button', { name: 'Create treasury' }).isDisabled())
+    await page.screenshot({ path: join(output, '02-create.png') })
     await page.locator('input[type=password]').nth(1).fill(PASSWORD)
     await page.getByRole('button', { name: 'Create treasury' }).click()
     await page.getByRole('navigation').waitFor()
-
-    await page.getByRole('button', { name: 'Projects', exact: true }).click()
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: join(output, '03-first-steps.png') })
 
     for (const name of ['Patternity', 'EngiScrolls', 'DashABC', 'Ebiks']) {
-      await page.getByRole('button', { name: 'New project' }).click()
-      await page.getByLabel('Name').fill(name)
-      await page.getByRole('button', { name: 'Save' }).click()
+      await page.getByRole('button', { name: 'Add project' }).click()
+      await page.getByRole('dialog').getByLabel('Name').fill(name)
+      await page.getByRole('button', { name: 'Create project' }).click()
       await page.getByRole('dialog').waitFor({ state: 'detached' })
     }
 
+    await open(page, 'Projects')
     await page.locator('.tile').first().click()
+    await page.getByRole('tab', { name: 'Addresses' }).click()
     await page.getByRole('button', { name: 'New address' }).click()
     await page.getByLabel('Label').fill('Donations 2027')
-    await page.getByRole('button', { name: 'Save' }).click()
+    await page.getByRole('button', { name: 'Create address' }).click()
     await page.getByRole('dialog').waitFor({ state: 'detached' })
     await page.getByText('Donations 2027').click()
     await page.locator('img.qr').waitFor()
-    const address = await page.locator('.select').textContent()
+    const address = await page.locator('.select').getAttribute('aria-label')
     check('testnet address with a QR code', /^y[1-9A-Za-z]{33}$/.test(address ?? ''), address)
-    await page.screenshot({ path: join(output, '02-address.png') })
+    await page.waitForTimeout(250)
+    await page.screenshot({ path: join(output, '04-address.png') })
     await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
 
     const csv = join(profile, 'report.csv')
     await app.evaluate(({ dialog }, path) => { dialog.showSaveDialog = (async () => ({ canceled: false, filePath: path })) as never }, csv)
-    await page.getByRole('button', { name: 'Addresses' }).last().click()
+    await page.getByRole('button', { name: 'Export' }).click()
+    await page.locator('.popover').getByRole('button', { name: 'Addresses' }).click()
     await page.getByText(/Saved to/).waitFor()
     check('CSV has the address', readFileSync(csv, 'utf8').includes(address ?? '-'))
 
     await page.getByRole('button', { name: 'Close treasury' }).click()
+    await page.getByRole('button', { name: /Actions for/ }).click()
+    await page.getByRole('button', { name: /Remove from/ }).click()
+    check('removal needs the code', await page.getByRole('dialog').getByRole('button', { name: 'Remove from this computer' }).isDisabled())
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: /Actions for/ }).click()
+    await page.getByRole('button', { name: /Rename/ }).click()
+    await page.getByRole('dialog').getByLabel('Name').fill('Main wallet')
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+    await page.getByText('Main wallet').waitFor()
+    await page.waitForTimeout(250)
+    await page.screenshot({ path: join(output, '05-sign-in.png') })
     await page.locator('input[type=password]').fill(PASSWORD)
     await page.getByRole('button', { name: 'Open', exact: true }).click()
     await page.getByRole('navigation').waitFor()
-    await page.getByRole('button', { name: 'Projects', exact: true }).click()
+    await open(page, 'Projects')
     check('projects survive closing', await page.locator('.tile').count() === 4)
 
     check('no console errors', errors.length === 0, errors)
@@ -157,56 +190,90 @@ async function recover (): Promise<void> {
   const { app, page, errors } = await launch(profile)
 
   try {
-    await page.getByRole('button', { name: /Restore treasury/ }).click()
+    await page.getByRole('button', { name: /Restore from a phrase/ }).click()
     await page.getByLabel('Recovery phrase').fill(readFileSync(mnemonicFile, 'utf8').trim())
     await page.getByLabel('Network').selectOption('testnet')
+    await page.locator('input[type=password]').nth(0).fill(PASSWORD)
     await page.locator('input[type=password]').nth(1).fill(PASSWORD)
-    await page.locator('input[type=password]').nth(2).fill(PASSWORD)
+    await page.screenshot({ path: join(output, '06-restore.png') })
     await page.getByRole('button', { name: 'Restore', exact: true }).click()
-    await page.getByText('Finish the recovery').waitFor()
-    await page.screenshot({ path: join(output, '03-recovery.png'), fullPage: true })
-    await page.locator('form input[type=password]').fill(PASSWORD)
-    await page.getByRole('button', { name: 'Find on Platform' }).click()
-    await page.getByText('Finish the recovery').waitFor({ state: 'detached', timeout: 45_000 })
-    await page.getByText(/Balances: just now/).waitFor({ timeout: 45_000 })
+    await page.getByText('Looking for your projects').waitFor()
+    // The password is asked once, the search starts by itself
+    await page.getByText('Looking for your projects').waitFor({ state: 'detached', timeout: 60_000 })
+    check('the recovery finishes by itself', await page.getByText('Finish the recovery').count() === 0)
+    await page.getByText(/Updated just now/).waitFor({ timeout: 45_000 })
     await page.waitForTimeout(500)
-    await page.screenshot({ path: join(output, '04-overview.png') })
 
-    for (const [index, name] of ['Projects', 'Addresses', 'Transactions', 'Platform', 'Settings'].entries()) {
-      await page.getByRole('navigation').getByRole('button', { name: new RegExp(`^${name}`) }).click()
-      await page.waitForTimeout(200)
-      await page.screenshot({ path: join(output, `0${index + 5}-${name.toLowerCase()}.png`) })
+    for (const [index, name] of ['Overview', 'Projects', 'Transactions', 'Addresses', 'Platform', 'Settings'].entries()) {
+      await open(page, name)
+      await page.waitForTimeout(150)
+      await page.screenshot({ path: join(output, `${index + 10}-${name.toLowerCase()}.png`) })
+      await resize(app, 980, 640)
+      await page.waitForTimeout(150)
+      await fits(page, name)
+      await page.screenshot({ path: join(output, `${index + 10}-${name.toLowerCase()}-small.png`) })
+      await resize(app, 1320, 860)
     }
 
-    await page.getByRole('navigation').getByRole('button', { name: 'Projects' }).click()
+    await open(page, 'Overview')
+    await page.locator('.chart').hover()
+    check('the chart tells the balance of a moment', await page.locator('.tip').count() === 1)
+    await page.locator('.entry').first().click()
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: join(output, '20-transaction.png') })
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: 'Receive', exact: true }).click()
+    await page.getByRole('dialog').getByLabel('Receive to').selectOption({ label: 'DashABC' })
+    await page.locator('img.qr').waitFor()
+    await page.waitForTimeout(250)
+    await page.screenshot({ path: join(output, '21-receive.png') })
+    await page.keyboard.press('Escape')
+
+    await open(page, 'Projects')
     check('projects are restored', await page.locator('.tile').count() === 4)
     await page.locator('.tile', { hasText: 'DashABC' }).click()
+    await page.screenshot({ path: join(output, '22-project.png') })
+    await page.getByRole('tab', { name: 'DAO proposals' }).click()
     check('the proposal is restored', await page.getByText('DashABC January 2027').count() === 1)
-    await page.screenshot({ path: join(output, '10-project.png') })
 
     // Only the check, nothing is registered
+    await page.getByRole('tab', { name: 'Names' }).click()
     await page.getByRole('button', { name: 'Register name' }).click()
     await page.getByRole('dialog').getByLabel('Name').fill('dashabc')
     await page.getByRole('button', { name: 'Check', exact: true }).click()
-    await page.getByText('dashabc.dash').first().waitFor()
+    await page.getByText(/^Available/).waitFor()
     check('a contested name shows its price', await page.getByText(/costs 0.1 DASH more/).count() === 1)
-    await page.screenshot({ path: join(output, '12-name.png') })
+    await resize(app, 980, 640)
+    await page.waitForTimeout(150)
+    check('the main button is on the screen', await page.getByRole('dialog').getByRole('button', { name: 'Register', exact: true }).evaluate(element => element.getBoundingClientRect().bottom <= innerHeight))
+    await page.screenshot({ path: join(output, '23-name.png') })
+    await resize(app, 1320, 860)
     await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: /All projects/ }).click()
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+    await open(page, 'Projects')
     await page.locator('.tile', { hasText: 'Ebiks' }).click()
+    await page.getByRole('tab', { name: 'Names' }).click()
     check('the name is restored', await page.getByText('ebiks2027.dash').count() === 1)
-    await page.screenshot({ path: join(output, '13-names.png') })
-    await page.getByRole('button', { name: /All projects/ }).click()
+    await page.screenshot({ path: join(output, '24-names.png') })
+    await open(page, 'Projects')
     await page.locator('.tile', { hasText: 'DashABC' }).click()
 
     // Prepared and shown, never confirmed
-    await page.getByRole('button', { name: 'Send from project' }).click()
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await page.getByLabel('Recipient address').fill('XdAUmwtig27HBG6WfYyHAzP8n6XC9jESEw')
+    check('an address of another network is refused', await page.getByText('Not a testnet address').count() === 1)
     await page.getByLabel('Recipient address').fill('yXMdWkpWrn2zhc8a4npbL3k5Ya8wBKAkSS')
-    await page.getByLabel('Amount, DASH').fill('0.01')
+    await page.getByLabel('Amount').fill('7')
+    check('more than the project has is refused', await page.getByText(/^Only 0.05 DASH/).count() === 1 && await page.getByRole('button', { name: 'Review' }).isDisabled())
+    await page.getByLabel('Amount').fill('0.01')
+    await page.waitForTimeout(250)
+    await page.screenshot({ path: join(output, '25-send.png') })
     await page.getByRole('button', { name: 'Review' }).click()
     await page.getByText('Check the payment').waitFor()
-    await page.screenshot({ path: join(output, '11-send.png') })
-    check('the preview names the project', await page.locator('.modal td', { hasText: 'DashABC' }).count() > 0)
+    await page.waitForTimeout(250)
+    await page.screenshot({ path: join(output, '26-review.png') })
+    check('the preview names the project', await page.locator('dialog dd', { hasText: 'DashABC' }).count() > 0)
     check('no console errors', errors.length === 0, errors)
   } finally {
     await app.close()

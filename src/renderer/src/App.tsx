@@ -1,29 +1,33 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AppState } from '../../shared/types'
-import { Badge, Notice, PasswordModal } from './components'
-import { ago, call, TreasuryState, useAction } from './lib'
+import { Money, Notice, ProjectGlyph } from './components'
+import { Icon, type IconName } from './icons'
+import { ago, call, plural, projectName, RESERVE_NAME, TreasuryState, useAction, useTreasury } from './lib'
 import { Onboarding } from './Onboarding'
+import { ReceiveModal } from './ReceiveModal'
 import { RecoveryPanel } from './RecoveryPanel'
 import { SendModal } from './SendModal'
 import { Addresses } from './pages/Addresses'
 import { Overview } from './pages/Overview'
 import { Platform } from './pages/Platform'
 import { ProjectPage } from './pages/ProjectPage'
-import { Projects } from './pages/Projects'
+import { ProjectModal, Projects } from './pages/Projects'
 import { Settings } from './pages/Settings'
 import { Transactions } from './pages/Transactions'
 
 const REFRESH_MS = 120_000
-const PAGES = ['Overview', 'Projects', 'Addresses', 'Transactions', 'Platform', 'Settings'] as const
-type Page = typeof PAGES[number]
+const PAGES: Array<[Page, IconName]> = [['Overview', 'overview'], ['Projects', 'projects'], ['Transactions', 'transactions'], ['Addresses', 'addresses'], ['Platform', 'platform'], ['Settings', 'settings']]
+export type Page = 'Overview' | 'Projects' | 'Transactions' | 'Addresses' | 'Platform' | 'Settings'
+/** A project, null for the reserve, undefined when no project is open */
+type ProjectId = string | null | undefined
 
 export function App () {
   const [state, setState] = useState<AppState | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [page, setPage] = useState<Page>('Overview')
-  const [projectId, setProjectId] = useState<string | null>(null)
-  const [sendFrom, setSendFrom] = useState<string | null | undefined>(undefined)
-  const [unlocking, setUnlocking] = useState(false)
+  const [projectId, setProjectId] = useState<ProjectId>(undefined)
+  const [dialog, setDialog] = useState<'send' | 'receive' | 'project' | null>(null)
+  const [searching, setSearching] = useState(false)
   const refresh = useAction()
   const { run } = refresh
 
@@ -48,10 +52,25 @@ export function App () {
     await reload()
   }, [run, reload])
 
+  // The password was just typed for the recovery, asking for it again would only repeat the step
+  const search = useCallback(async (password: string) => {
+    setSearching(true)
+
+    try {
+      await call('platform.discover', { password })
+      await call('core.refresh', null)
+    } catch {
+      // The reason is a part of the recovery state and stays on the screen
+    } finally {
+      await reload()
+      setSearching(false)
+    }
+  }, [reload])
+
   useEffect(() => {
     setPage('Overview')
-    setProjectId(null)
-    setSendFrom(undefined)
+    setProjectId(undefined)
+    setDialog(null)
 
     if (openId == null) {
       return
@@ -71,8 +90,11 @@ export function App () {
     return () => clearInterval(timer)
   }, [])
 
+  // A new page starts from its top
+  useEffect(() => { document.querySelector('.main')?.scrollTo(0, 0) }, [page, projectId])
+
   if (failure != null) {
-    return <main className='onboarding'><Notice tone='bad'>{failure}</Notice></main>
+    return <main className='welcome'><div><Notice tone='bad'>{failure}</Notice></div></main>
   }
 
   if (state == null) {
@@ -80,62 +102,85 @@ export function App () {
   }
 
   if (state.open == null) {
-    return <Onboarding state={state} />
+    return <Onboarding state={state} onChange={reload} onRestored={search} />
   }
 
   const view = state.open
-  const conflicts = view.platform.pending.filter(item => item.conflict != null).length
-  const go = (next: Page): void => {
+  const ready = view.recovery.complete && view.core.lastSync != null
+  const go = (next: Page, project?: ProjectId): void => {
     setPage(next)
-    setProjectId(null)
+    setProjectId(project)
   }
+  const failed = refresh.error ?? view.core.lastError
 
   return (
     <TreasuryState.Provider value={view}>
       <div className='shell'>
-        <nav>
-          <div className='brand small-brand'><span className='mark' /><strong>{view.treasury.name}</strong></div>
-          <Badge tone={view.network === 'mainnet' ? 'info' : 'warn'}>{view.network}</Badge>
+        <nav className='side' aria-label='Main'>
+          <div className='brand'><span className='mark' /><span className='grow'><strong className='ellipsis' title={view.treasury.name}>{view.treasury.name}</strong><span className={`net ${view.network}`}>{view.network === 'mainnet' ? 'Mainnet' : 'Testnet, no real money'}</span></span></div>
           <div className='menu'>
-            {PAGES.map(item => (
-              <button key={item} className={item === page ? 'active' : ''} aria-current={item === page ? 'page' : undefined} onClick={() => go(item)}>
-                {item}{item === 'Platform' && view.platform.pending.length > 0 && <Badge tone={conflicts > 0 ? 'bad' : 'warn'}>{view.platform.pending.length}</Badge>}
-              </button>
+            {PAGES.map(([item, icon]) => (
+              <button key={item} className={item === page && projectId === undefined ? 'active' : ''} aria-current={item === page && projectId === undefined ? 'page' : undefined} onClick={() => go(item)}><Icon name={icon} />{item}</button>
             ))}
           </div>
-          <div className='nav-foot'>
-            <span className={view.platformUnlocked ? 'lock open' : 'lock'}>{view.platformUnlocked ? 'Platform signing unlocked' : 'Watch-only'}</span>
-            {view.platformUnlocked
-              ? <button onClick={() => { void call('treasury.lock', null).then(reload) }}>Lock</button>
-              : <button onClick={() => setUnlocking(true)}>Unlock</button>}
-            <button className='ghost' onClick={() => { void call('treasury.close', null).then(reload) }}>Close treasury</button>
+          <div className='side-scroll'>
+            <div className='menu' aria-label='Projects'>
+              <div className='menu-head'>Projects<button className='square tiny' aria-label='Add project' title='New project' disabled={!view.recovery.complete} onClick={() => setDialog('project')}><Icon name='plus' size={15} /></button></div>
+              {[...view.projects.filter(project => !project.archived).map(({ id, name, totals }) => ({ id: id as string | null, name, balance: totals.balance })), { id: null, name: RESERVE_NAME, balance: view.reserve.balance }].map(({ id, name, balance }) => (
+                <button key={id ?? ''} className={`project-link ${projectId === id ? 'active' : ''}`} aria-current={projectId === id ? 'page' : undefined} onClick={() => go('Projects', id)}>
+                  <ProjectGlyph id={id} /><span><span className='name ellipsis'>{name}</span>{view.core.lastSync != null && <Money value={balance} />}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className='side-foot'>
+            <SyncStatus onOpen={() => go('Platform')} />
+            {view.platformUnlocked && <div className='menu'><button onClick={() => { void call('treasury.lock', null).then(reload) }}><Icon name='lock' />Lock publishing</button></div>}
+            <div className='menu'><button onClick={() => { void call('treasury.close', null).then(reload) }}><Icon name='exit' />Close treasury</button></div>
           </div>
         </nav>
-        <main>
-          <header className='topbar'>
-            <h1>{page}</h1>
-            <div className='row'>
-              <span className='muted'>{refresh.busy ? 'Loading balances…' : `Balances: ${ago(view.core.lastSync)}`}</span>
-              <button disabled={refresh.busy} onClick={() => { void sync() }}>Refresh</button>
-              <button className='primary' disabled={!view.recovery.complete || view.core.lastSync == null} onClick={() => setSendFrom(projectId)}>Send</button>
-            </div>
-          </header>
-          {(refresh.error ?? view.core.lastError) != null && <Notice tone='bad'>Balances could not be updated: {refresh.error ?? view.core.lastError}. Showing the state of {ago(view.core.lastSync)}.</Notice>}
-          {view.core.warning != null && <Notice tone='warn'>{view.core.warning}</Notice>}
-          {!view.recovery.complete && <RecoveryPanel />}
-          {page === 'Overview' && <Overview onProject={id => { setPage('Projects'); setProjectId(id) }} />}
-          {page === 'Projects' && (projectId == null ? <Projects onOpen={setProjectId} /> : <ProjectPage key={projectId} id={projectId} onBack={() => setProjectId(null)} onSend={() => setSendFrom(projectId)} />)}
-          {page === 'Addresses' && <Addresses />}
-          {page === 'Transactions' && <Transactions />}
-          {page === 'Platform' && <Platform onUnlock={() => setUnlocking(true)} />}
-          {page === 'Settings' && <Settings onChange={reload} />}
+        <main className='main'>
+          <div>
+            <header className='topbar'>
+              <h1>{projectId === undefined ? page : <><button onClick={() => go('Projects')}>Projects</button><Icon name='chevron' size={15} /><span className='ellipsis'>{projectName(view, projectId)}</span></>}</h1>
+              <div className='row'>
+                <span className='muted fine'>{refresh.busy ? 'Updating…' : view.core.lastSync == null ? 'No balances yet' : `Updated ${ago(view.core.lastSync)}`}</span>
+                <button className='square' aria-label='Refresh' title='Refresh balances' disabled={refresh.busy} onClick={() => { void sync() }}><Icon name='refresh' className={refresh.busy ? 'spin' : ''} /></button>
+                <button onClick={() => setDialog('receive')} disabled={!view.recovery.complete}><Icon name='receive' size={16} />Receive</button>
+                <button className='primary' disabled={!ready || view.totals.balance === 0n} onClick={() => setDialog('send')}><Icon name='send' size={16} />Send</button>
+              </div>
+            </header>
+            {failed != null && <Notice tone='bad'>Balances could not be updated: {failed}. You see the state of {ago(view.core.lastSync)}.</Notice>}
+            {view.core.warning != null && <Notice tone='warn'>{view.core.warning}</Notice>}
+            {!view.recovery.complete && <RecoveryPanel searching={searching} />}
+            {page === 'Overview' && <Overview onPage={go} onProject={id => go('Projects', id)} onReceive={() => setDialog('receive')} onNewProject={() => setDialog('project')} />}
+            {page === 'Projects' && (projectId === undefined ? <Projects onOpen={id => go('Projects', id)} onCreate={() => setDialog('project')} /> : <ProjectPage key={projectId} id={projectId} />)}
+            {page === 'Transactions' && <Transactions />}
+            {page === 'Addresses' && <Addresses />}
+            {page === 'Platform' && <Platform />}
+            {page === 'Settings' && <Settings state={state} onChange={reload} />}
+          </div>
         </main>
       </div>
-      {sendFrom !== undefined && <SendModal projectId={sendFrom} onClose={() => setSendFrom(undefined)} />}
-      {unlocking && (
-        <PasswordModal title='Unlock Platform signing' submit='Unlock' text='Loads the key that signs metadata. Payments always ask for the password again.'
-          onClose={() => setUnlocking(false)} onSubmit={async password => { await call('platform.unlock', { password }) }} />
-      )}
+      {dialog === 'send' && <SendModal projectId={projectId ?? null} onClose={() => setDialog(null)} />}
+      {dialog === 'receive' && <ReceiveModal projectId={projectId ?? null} onClose={() => setDialog(null)} />}
+      {dialog === 'project' && <ProjectModal onClose={() => setDialog(null)} onCreated={id => go('Projects', id)} />}
     </TreasuryState.Provider>
   )
+}
+
+/** Answers the question "what do I lose if this computer dies" on every page */
+function SyncStatus (props: { onOpen: () => void }) {
+  const view = useTreasury()
+  const { pending, initialized, identityId, lastSync, lastPull } = view.platform
+  const conflicts = pending.filter(item => item.conflict != null).length
+  const [tone, title, text] = !view.recovery.complete
+    ? ['warn', 'Recovery not finished', 'Projects are not loaded']
+    : conflicts > 0
+      ? ['bad', plural(conflicts, 'conflict'), 'Choose what to keep']
+      : pending.length > 0
+        ? ['warn', plural(pending.length, 'unpublished change'), identityId == null ? 'Only on this computer' : 'Publish to back them up']
+        : initialized ? ['good', 'Metadata published', ago(Math.max(lastSync ?? 0, lastPull ?? 0))] : ['', 'Nothing to publish', 'No projects yet']
+
+  return <button className='sync' onClick={props.onOpen}><span className={`state ${tone}`} /><span><span>{title}</span><small className='ellipsis'>{text}</small></span></button>
 }

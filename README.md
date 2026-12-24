@@ -22,7 +22,8 @@ npm run dev          # development
 npm run build:linux  # AppImage and deb in dist/
 ```
 
-The packaged application: `dist/patternity-treasury-0.1.0-x86_64.AppImage`.
+Packages for Windows and Linux are built by `.github/workflows/release.yml` from a
+tag `v*` and attached to the release.
 
 ## Checks
 

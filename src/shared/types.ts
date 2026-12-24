@@ -293,6 +293,9 @@ export interface TreasuryListItem {
   network: Network
   createdAt: number
   keyring: boolean
+  /** Name for the sign-in screen, stored unencrypted. Empty until the user sets one */
+  label: string
+  openedAt: number | null
 }
 
 export interface AppState {

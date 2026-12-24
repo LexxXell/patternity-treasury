@@ -13,6 +13,8 @@ export default defineConfig({
   },
   renderer: {
     server: { host: '127.0.0.1' },
+    // The Content Security Policy refuses fonts embedded as data
+    build: { assetsInlineLimit: 0 },
     plugins: [react()]
   }
 })

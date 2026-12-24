@@ -1,37 +1,41 @@
 import { useState } from 'react'
 import type { ProjectView } from '../../../shared/types'
-import { Badge, Field, FormModal, Money, Notice } from '../components'
-import { call, useTreasury } from '../lib'
+import { Badge, Card, Empty, Field, FormModal, Money, ProjectGlyph } from '../components'
+import { Icon } from '../icons'
+import { call, plural, useTreasury } from '../lib'
 
-export function Projects (props: { onOpen: (id: string) => void }) {
+export function Projects (props: { onOpen: (id: string | null) => void, onCreate: () => void }) {
   const view = useTreasury()
-  const [creating, setCreating] = useState(false)
   const [archived, setArchived] = useState(false)
   const projects = view.projects.filter(project => archived || !project.archived)
+  const hidden = view.projects.filter(project => project.archived).length
+  const create = <button disabled={!view.recovery.complete} onClick={props.onCreate}><Icon name='plus' size={15} />New project</button>
+
+  if (view.projects.length === 0) {
+    return <Card><Empty title='No projects yet' action={create}>A project keeps its addresses and coins apart from the others, and can have its own .dash name and reports.</Empty></Card>
+  }
 
   return (
     <>
-      <div className='row spread'>
-        <label className='check'><input type='checkbox' checked={archived} onChange={event => setArchived(event.target.checked)} />Show archived</label>
-        <button className='primary' disabled={!view.recovery.complete} onClick={() => setCreating(true)}>New project</button>
+      <div className='spread'>
+        <span className='muted'>{plural(view.projects.length - hidden, 'project')}</span>
+        <div className='row'>{hidden > 0 && <label className='check'><input type='checkbox' checked={archived} onChange={event => setArchived(event.target.checked)} />Show archived ({hidden})</label>}{create}</div>
       </div>
-      {projects.length === 0 && <Notice tone='info'>No projects yet. A project keeps its addresses and coins apart from the others.</Notice>}
       <div className='tiles'>
         {projects.map(project => (
           <button key={project.id} className='card tile' onClick={() => props.onOpen(project.id)}>
-            <span className='row spread'><strong>{project.name}</strong><span className='row'>{project.archived && <Badge>Archived</Badge>}{project.conflict ? <Badge tone='bad'>Conflict</Badge> : project.dirty && <Badge tone='warn'>Not synced</Badge>}</span></span>
-            <span className='muted clamp'>{project.description}</span>
-            <Money value={project.totals.balance} className='large' />
-            <span className='muted'>{[`${project.addressCount} address(es)`, ...(project.dpns?.names ?? []).map(name => `${name}.dash`)].join(' · ')}</span>
+            <span className='row'><ProjectGlyph id={project.id} size={34} /><span className='grow'><strong className='ellipsis' style={{ display: 'block' }}>{project.name}</strong><span className='muted fine'>{plural(project.addressCount, 'address', 'addresses')}{(project.dpns?.names ?? []).map(name => ` · ${name}.dash`)}</span></span>
+              {project.archived && <Badge>Archived</Badge>}{project.conflict && <Badge tone='bad'>Conflict</Badge>}</span>
+            {project.description !== '' && <span className='soft fine clamp'>{project.description}</span>}
+            <span className='foot'><Money value={project.totals.balance} /></span>
           </button>
         ))}
       </div>
-      {creating && <ProjectModal onClose={() => setCreating(false)} />}
     </>
   )
 }
 
-export function ProjectModal (props: { project?: ProjectView, onClose: () => void }) {
+export function ProjectModal (props: { project?: ProjectView, onClose: () => void, onCreated?: (id: string) => void }) {
   const { project } = props
   const [name, setName] = useState(project?.name ?? '')
   const [description, setDescription] = useState(project?.description ?? '')
@@ -40,12 +44,13 @@ export function ProjectModal (props: { project?: ProjectView, onClose: () => voi
     if (project != null) {
       await call('project.update', { id: project.id, name, description, website, archived: project.archived })
     } else {
-      await call('project.create', { name, description, website })
+      const id = await call('project.create', { name, description, website })
+      props.onCreated?.(id)
     }
   }
 
   return (
-    <FormModal title={project != null ? 'Edit project' : 'New project'} submit='Save' onClose={props.onClose} onSubmit={submit}>
+    <FormModal title={project != null ? 'Edit project' : 'New project'} submit={project != null ? 'Save' : 'Create project'} disabled={name.trim() === ''} onClose={props.onClose} onSubmit={submit}>
       <Field label='Name'><input value={name} maxLength={100} autoFocus onChange={event => setName(event.target.value)} /></Field>
       <Field label='Website'><input value={website} placeholder='https://' maxLength={500} onChange={event => setWebsite(event.target.value)} /></Field>
       <Field label='Description'><textarea rows={3} maxLength={2000} value={description} onChange={event => setDescription(event.target.value)} /></Field>

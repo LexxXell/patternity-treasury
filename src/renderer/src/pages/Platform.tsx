@@ -2,13 +2,16 @@ import { useState } from 'react'
 import { formatCredits, formatDash, parseDash } from '../../../shared/money'
 import type { RecordData } from '../../../shared/types'
 import { Badge, Card, Copy, Field, FormModal, Notice, PasswordField, PasswordModal, ProjectSelect, Result } from '../components'
-import { ago, call, formatTime, projectName, useAction, useTreasury } from '../lib'
+import { ago, call, formatTime, plural, projectName, short, useAction, useTreasury } from '../lib'
 
 type Dialog = 'register' | 'topUp' | 'find' | 'contract' | 'registerContract' | 'synchronize' | null
 
+const KINDS = { treasury: 'Treasury', project: 'Project', address: 'Address', proposal: 'DAO proposal', txNote: 'Note of a transaction' }
+/** Measured on testnet, see docs/ARCHITECTURE.md */
+const RECORD_CREDITS = 40_000_000n
 const LOCK_STATUS = { signed: 'Signed, not sent', broadcast: 'Waiting for the network lock', proved: 'Locked, not credited yet', done: 'Done' }
 
-export function Platform (props: { onUnlock: () => void }) {
+export function Platform () {
   const view = useTreasury()
   const action = useAction()
   const { platform } = view
@@ -21,29 +24,22 @@ export function Platform (props: { onUnlock: () => void }) {
 
   return (
     <>
-      <Notice tone='info'>Names, labels, notes and proposals are encrypted on this computer before publishing. The number of records, their approximate size and the time of every change stay public.</Notice>
-      <Card title='Synchronization' actions={
+      <Card title={platform.pending.length > 0 ? plural(platform.pending.length, 'unpublished change') : platform.initialized ? 'Everything is published' : 'Nothing is published yet'} actions={
         <>
-          <button disabled={action.busy || !ready} onClick={() => { void action.run(async () => await call('platform.pull', null)) }}>Load from Platform</button>
-          {view.platformUnlocked
-            ? <button className='primary' disabled={action.busy || !ready || publishable === 0 || !view.recovery.complete} onClick={() => setDialog('synchronize')}>{action.busy ? 'Working…' : 'Synchronize'}</button>
-            : <button className='primary' disabled={!ready} onClick={props.onUnlock}>Unlock to synchronize</button>}
+          <button disabled={action.busy || !ready} onClick={() => { void action.run(async () => await call('platform.pull', null)) }}>{action.busy ? 'Loading…' : 'Load changes'}</button>
+          <button className='primary' disabled={action.busy || !ready || publishable === 0 || !view.recovery.complete} onClick={() => setDialog('synchronize')}>Publish</button>
         </>
       }>
-        <dl>
-          <dt>Last published</dt><dd>{ago(platform.lastSync)}</dd>
-          <dt>Last loaded</dt><dd>{ago(platform.lastPull)}</dd>
-          <dt>Waiting</dt><dd>{platform.pending.length === 0 ? 'Nothing' : `${platform.pending.length} change(s), about ${formatCredits(platform.estimatedFee)} DASH in credits`}</dd>
-          {platform.lastResult != null && <><dt>Last result</dt><dd>{platform.lastResult}</dd></>}
-        </dl>
-        {platform.lastError != null && <Notice tone='bad'>{platform.lastError}</Notice>}
-        <Result action={action} />
+        <p className='soft'>{platform.pending.length > 0 ? 'Until they are published, the recovery phrase alone does not bring them back.' : platform.initialized ? 'The recovery phrase alone brings back all projects, labels, notes and proposals.' : 'Projects, labels, notes and proposals are kept only on this computer.'} They are encrypted here before publishing. The number of records, their approximate size and the time of every change stay public.</p>
+        {!ready && platform.pending.length > 0 && <Notice tone='info'>{platform.identityId == null ? 'Create an identity below, it is needed for publishing.' : `No Data Contract is known for ${view.network}, publishing is not possible yet.`}</Notice>}
         {platform.pending.length > 0 && (
           <table>
-            <thead><tr><th>Change</th><th>Kind</th><th>Action</th></tr></thead>
-            <tbody>{platform.pending.map(item => <tr key={item.id}><td>{item.title}</td><td>{item.kind}</td><td>{item.conflict != null ? <Badge tone='bad'>Conflict</Badge> : item.action}</td></tr>)}</tbody>
+            <tbody>{platform.pending.map(item => <tr key={item.id}><td><strong>{item.title}</strong><small>{KINDS[item.kind]}</small></td><td className='right'>{item.conflict != null ? <Badge tone='bad'>Conflict</Badge> : <Badge>{item.action === 'create' ? 'New' : 'Changed'}</Badge>}</td></tr>)}</tbody>
           </table>
         )}
+        {platform.lastError != null && <Notice tone='bad'>{platform.lastError}</Notice>}
+        <Result action={action} />
+        <p className='muted fine'>{[platform.lastSync != null && `Published ${ago(platform.lastSync)}`, platform.lastPull != null && `Loaded ${ago(platform.lastPull)}`, platform.lastResult].filter(Boolean).join(' · ')}</p>
       </Card>
       {conflicts.map(item => (
         <Card key={item.id} title={`Conflict: ${item.title}`}>
@@ -56,7 +52,7 @@ export function Platform (props: { onUnlock: () => void }) {
       ))}
       {locks.map(lock => (
         <Card key={lock.id} title={`${lock.kind === 'register' ? 'Unfinished identity registration' : 'Unfinished top up'}${lock.projectId != null ? ` of ${projectName(view, lock.projectId)}` : ''}`}>
-          <p>{formatDash(lock.amount)} DASH · {LOCK_STATUS[lock.status]} · {formatTime(lock.createdAt)}</p>
+          <p className='soft'>{formatDash(lock.amount)} DASH · {LOCK_STATUS[lock.status]} · {formatTime(lock.createdAt)}</p>
           {lock.error != null && <Notice tone='warn'>{lock.error}</Notice>}
           <div className='row'>
             <button className='primary' onClick={() => setResuming(lock.id)}>Continue</button>
@@ -65,13 +61,13 @@ export function Platform (props: { onUnlock: () => void }) {
         </Card>
       ))}
       <div className='grid-2'>
-        <Card title='Identity' actions={platform.identityId != null && <button disabled={locks.length > 0} onClick={() => setDialog('topUp')}>Top up credits</button>}>
+        <Card title='Identity' actions={platform.identityId != null && <button className='small' disabled={locks.length > 0} onClick={() => setDialog('topUp')}>Top up</button>}>
           {platform.identityId != null
             ? (
-              <dl>
-                <dt>Identifier</dt><dd className='mono wrap'>{platform.identityId} <Copy value={platform.identityId} /></dd>
+              <dl className='facts'>
+                <dt>Credits</dt><dd>{platform.credits != null ? <><span className='money' title={`${formatCredits(platform.credits)} DASH`}>{formatCredits(platform.credits).slice(0, -5)} DASH</span><div className='muted fine'>Enough for about {String(platform.credits / RECORD_CREDITS)} new records</div></> : 'Not loaded'}</dd>
+                <dt>Identifier</dt><dd className='row tight'><span className='mono' title={platform.identityId}>{short(platform.identityId)}</span><Copy value={platform.identityId} /></dd>
                 <dt>Index in the wallet</dt><dd>{platform.identityIndex}</dd>
-                <dt>Credits</dt><dd>{platform.credits != null ? `${formatCredits(platform.credits)} DASH` : 'Not loaded'}</dd>
               </dl>
               )
             : (
@@ -83,7 +79,7 @@ export function Platform (props: { onUnlock: () => void }) {
         </Card>
         <Card title='Data Contract'>
           {platform.contractId != null
-            ? <dl><dt>Identifier</dt><dd className='mono wrap'>{platform.contractId} <Copy value={platform.contractId} /></dd><dt>Schema version</dt><dd>1</dd></dl>
+            ? <dl className='facts'><dt>Identifier</dt><dd className='row tight'><span className='mono' title={platform.contractId}>{short(platform.contractId)}</span><Copy value={platform.contractId} /></dd><dt>Schema version</dt><dd>1</dd></dl>
             : (
               <div className='stack'>
                 <p className='muted'>No contract is published for {view.network} in this version. Enter an existing one or register it once for all organizations.</p>
@@ -93,10 +89,7 @@ export function Platform (props: { onUnlock: () => void }) {
         </Card>
       </div>
       {dialog === 'synchronize' && (
-        <FormModal title='Publish changes' submit='Publish' onClose={() => setDialog(null)} onSubmit={async () => { await call('platform.synchronize', null) }}>
-          <p>{publishable} change(s) will be published, one transition each. Estimated price {formatCredits(platform.estimatedFee)} DASH, the network charges the exact amount from the credits of the identity ({platform.credits != null ? formatCredits(platform.credits) : 'unknown'} DASH).</p>
-          {view.network === 'mainnet' && <Notice tone='warn'>Mainnet: this spends real credits.</Notice>}
-        </FormModal>
+        <PublishModal count={publishable} onClose={() => setDialog(null)} />
       )}
       {(dialog === 'register' || dialog === 'topUp') && <FundingModal kind={dialog} onClose={() => setDialog(null)} />}
       {dialog === 'find' && (
@@ -121,13 +114,36 @@ export function Platform (props: { onUnlock: () => void }) {
   )
 }
 
+function PublishModal (props: { count: number, onClose: () => void }) {
+  const view = useTreasury()
+  const { platform, platformUnlocked } = view
+  const [password, setPassword] = useState('')
+
+  return (
+    <FormModal title={`Publish ${plural(props.count, 'change')}`} submit='Publish' busy='Publishing…' disabled={!platformUnlocked && password === ''} onClose={props.onClose} onSubmit={async () => {
+      if (!platformUnlocked) {
+        await call('platform.unlock', { password })
+      }
+
+      await call('platform.synchronize', null)
+    }}>
+      <dl className='facts'>
+        <dt>Price, about</dt><dd className='money'>{formatCredits(platform.estimatedFee).slice(0, -5)} DASH</dd>
+        <dt>Credits now</dt><dd className='money'>{platform.credits != null ? `${formatCredits(platform.credits).slice(0, -5)} DASH` : 'Not loaded'}</dd>
+      </dl>
+      {view.network === 'mainnet' && <Notice tone='warn'>This spends real credits.</Notice>}
+      {platformUnlocked ? <p className='muted fine'>Publishing is unlocked on this computer until you lock it.</p> : <PasswordField value={password} onChange={setPassword} autoFocus hint='Unlocks publishing until you lock it or leave the computer. Payments ask for the password every time' />}
+    </FormModal>
+  )
+}
+
 function Version (props: { title: string, data?: RecordData, other?: RecordData, onChoose: () => void }) {
   const other = props.other as unknown as Record<string, unknown> | undefined
 
   return (
     <div className='stack'>
       <strong>{props.title}</strong>
-      <dl>{Object.entries(props.data ?? {}).filter(([key, value]) => value !== other?.[key]).map(([key, value]) => <div key={key}><dt>{key}</dt><dd className='wrap'>{String(value)}</dd></div>)}</dl>
+      <dl className='facts'>{Object.entries(props.data ?? {}).filter(([key, value]) => value !== other?.[key]).map(([key, value]) => <div key={key}><dt>{key}</dt><dd className='wrap'>{String(value)}</dd></div>)}</dl>
       <button onClick={props.onChoose}>Keep this version</button>
     </div>
   )
@@ -143,9 +159,9 @@ function FundingModal (props: { kind: 'register' | 'topUp', onClose: () => void 
   return (
     <FormModal title={register ? 'Create identity' : 'Top up credits'} submit={register ? 'Create identity' : 'Top up'} onClose={props.onClose}
       onSubmit={async () => { await call(register ? 'platform.register' : 'platform.topUp', { password, amount: parseDash(amount), source: { projectIds: [projectId], addressIds: [] } }) }}>
-      <p>DASH is converted to Platform credits, which pay for publishing. A record costs about 0.0004 DASH. The conversion takes up to a few minutes.</p>
+      <p className='soft'>DASH is converted to Platform credits, which pay for publishing. A record costs about 0.0004 DASH. The conversion takes up to a few minutes.</p>
       {view.network === 'mainnet' && <Notice tone='warn'>Mainnet: this spends real DASH.</Notice>}
-      <ProjectSelect label='Pay from' value={projectId} onChange={setProjectId} />
+      <ProjectSelect label='Pay from' balances value={projectId} onChange={setProjectId} />
       <Field label='Amount, DASH'><input inputMode='decimal' value={amount} onChange={event => setAmount(event.target.value)} /></Field>
       <PasswordField value={password} onChange={setPassword} />
     </FormModal>

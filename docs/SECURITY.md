@@ -5,6 +5,8 @@
 - **Vault**: scrypt (N=2^17, r=8, p=1), AES-256-GCM, versioned. The phrase opens only with the master password.
 - **Watch-only**: the workspace key opens names, xpubs, metadata keys and history. It can not sign payments or transitions.
 - **Unlocked Platform**: one identity key is in memory, it can not transfer credits. Payments and top ups ask for the password each time.
+- **Sign-in screen**: `local.json` keeps the time of the last opening and, only if you set it, a name of the treasury. It is not encrypted, because it is shown before the password.
+- **Removal** deletes the local files of a closed treasury after its code is typed. The disk may keep traces of the encrypted files.
 - **Lock**: by button, after inactivity, on suspend and on screen lock.
 - **Renderer**: sandbox, context isolation, no Node.js, no network (`connect-src 'none'`), no navigation, windows or permissions. Files are chosen by the main process, the renderer never names a path.
 - **Payments**: inputs are compared with their previous transactions before signing. The signed bytes are saved before the broadcast, and an uncertain result repeats only these bytes.

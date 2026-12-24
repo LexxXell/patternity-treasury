@@ -1,63 +1,109 @@
 import { useState } from 'react'
-import { formatDash } from '../../../shared/money'
+import type { Page } from '../App'
+import { BalanceChart } from '../BalanceChart'
+import { Card, Money, Notice, ProjectGlyph, Result, Totals, TransactionList } from '../components'
+import { Icon } from '../icons'
 import type { LedgerEntry } from '../../../shared/types'
-import { Badge, Card, Money, Result, Stat, Totals, TransactionTable } from '../components'
-import { ago, call, formatTime, RESERVE_NAME, short, useAction, useTreasury } from '../lib'
+import { call, formatTime, RESERVE_NAME, short, shortDash, useAction, useTreasury } from '../lib'
 import { TransactionModal } from '../TransactionModal'
 
-export function Overview (props: { onProject: (id: string) => void }) {
+export function Overview (props: { onPage: (page: Page) => void, onProject: (id: string | null) => void, onReceive: () => void, onNewProject: () => void }) {
   const view = useTreasury()
-  const action = useAction()
   const [selected, setSelected] = useState<LedgerEntry | null>(null)
-  const { totals, platform } = view
-  const unsettled = view.sends.filter(send => send.status === 'unknown' || send.status === 'broadcasting')
-  const rows = [...view.projects.filter(project => !project.archived || project.totals.balance > 0n).map(({ id, name, totals }) => ({ id, name, balance: totals.balance })), { id: null, name: RESERVE_NAME, balance: view.reserve.balance }]
+  const { totals, core } = view
+  const rows = [...view.projects.filter(project => !project.archived || project.totals.balance > 0n).map(({ id, name, totals }) => ({ id: id as string | null, name, balance: totals.balance })), { id: null, name: RESERVE_NAME, balance: view.reserve.balance }]
+    .sort((a, b) => a.balance === b.balance ? 0 : a.balance > b.balance ? -1 : 1)
   const share = (balance: bigint): number => totals.balance > 0n ? Number(balance * 1000n / totals.balance) / 10 : 0
 
   return (
     <>
-      {unsettled.length > 0 && (
-        <Card title='Payments with an unknown result'>
-          <p className='muted'>Their coins are reserved. Resending repeats the same signed transaction, so the recipient can not be paid twice.</p>
-          {unsettled.map(send => (
-            <div className='row spread' key={send.id}>
-              <span>{formatTime(send.createdAt)} · {formatDash(send.amount)} DASH → <span className='mono'>{short(send.recipient)}</span> {send.error != null && <span className='muted'>{send.error}</span>}</span>
-              <span className='row'>
-                <button disabled={action.busy} onClick={() => { void action.run(async () => { await call('send.retry', { id: send.id }) }) }}>Check and resend</button>
-                <button className='danger' disabled={action.busy} onClick={() => { void action.run(async () => { await call('send.discard', { id: send.id }); return 'The payment was discarded, its coins are free' }) }}>Discard</button>
-              </span>
-            </div>
-          ))}
-          <Result action={action} />
-        </Card>
-      )}
+      <UnsettledPayments />
       <Card className='hero'>
-        <Stat big label={view.core.lastSync == null ? 'Total balance, not loaded yet' : 'Total balance, DASH'} value={view.core.lastSync == null ? null : totals.balance} />
-        <div className='stats'><Stat label='Confirmed' value={view.core.lastSync == null ? null : totals.confirmed} /><Stat label='Unconfirmed' value={view.core.lastSync == null ? null : totals.unconfirmed} /></div>
+        <div className='hero-top'>
+          <div>
+            <span className='muted'>Total balance</span>
+            <div className='amount'>{core.lastSync == null ? <span className='muted'>…</span> : <><Money value={totals.balance} /><small>DASH</small></>}</div>
+            {totals.unconfirmed > 0n && <span className='muted fine'>{shortDash(totals.unconfirmed)} of it is not confirmed yet</span>}
+          </div>
+          <BalanceChart entries={view.transactions} balance={totals.balance} />
+        </div>
+        <Totals totals={totals} />
       </Card>
-      <Card title='All time'><Totals totals={totals} /></Card>
-      <div className='grid-2'>
-        <Card title='Balance by project'>
-          {rows.map(row => (
-            <button key={row.id ?? ''} className='bar-row' disabled={row.id == null} onClick={() => { if (row.id != null) { props.onProject(row.id) } }}>
-              <span className='row spread'><span>{row.name}</span><Money value={row.balance} /></span>
-              <span className='bar'><span style={{ width: `${share(row.balance)}%` }} /></span>
-            </button>
-          ))}
+      <Setup {...props} />
+      <div className='columns'>
+        <Card className='flush' title='Recent transactions' actions={view.transactions.length > 0 && <button className='link' onClick={() => props.onPage('Transactions')}>All transactions</button>}>
+          <TransactionList compact entries={view.transactions.slice(0, 7)} onSelect={setSelected} />
         </Card>
-        <Card title='Metadata on Platform'>
-          <dl>
-            <dt>State</dt><dd>{!view.recovery.complete ? <Badge tone='warn'>Recovery not finished</Badge> : platform.pending.length > 0 ? <Badge tone='warn'>{platform.pending.length} change(s) only on this computer</Badge> : platform.initialized ? <Badge tone='good'>Synchronized</Badge> : <Badge tone='warn'>Not published</Badge>}</dd>
-            <dt>Last synchronization</dt><dd>{ago(platform.lastSync ?? platform.lastPull)}</dd>
-            <dt>Projects</dt><dd>{view.projects.filter(project => !project.archived).length}</dd>
-            <dt>Addresses</dt><dd>{view.addresses.filter(address => !address.archived && address.branch === 0).length}</dd>
-            <dt>Proposals</dt><dd>{view.proposals.filter(proposal => !proposal.archived).length}</dd>
-          </dl>
-          {platform.pending.length > 0 && <p className='muted'>Until it is published, this part can not be recovered from the phrase alone.</p>}
+        <Card title='Where the funds are'>
+          <div className='allocation'>
+            {rows.map(row => (
+              <button key={row.id ?? ''} onClick={() => props.onProject(row.id)}>
+                <ProjectGlyph id={row.id} /><span className='ellipsis'>{row.name}</span><Money value={row.balance} />
+                <span className='bar'><i style={{ width: `${row.balance > 0n ? Math.max(share(row.balance), .8) : 0}%` }} /></span>
+              </button>
+            ))}
+          </div>
         </Card>
       </div>
-      <Card title='Recent transactions'><TransactionTable entries={view.transactions.slice(0, 8)} onSelect={setSelected} /></Card>
       {selected != null && <TransactionModal entry={selected} onClose={() => setSelected(null)} />}
     </>
+  )
+}
+
+/** The way from an empty treasury to one that the phrase alone brings back */
+function Setup (props: { onPage: (page: Page) => void, onReceive: () => void, onNewProject: () => void }) {
+  const view = useTreasury()
+  const { platform, projects, totals } = view
+
+  if (!view.recovery.complete || platform.initialized) {
+    return null
+  }
+
+  const steps = [
+    { title: 'Add the first project', text: 'Each project has its own addresses and coins', done: projects.length > 0, action: 'New project', run: props.onNewProject },
+    { title: 'Receive some DASH', text: 'About 0.05 DASH is enough to publish the records', done: totals.received > 0n || totals.balance > 0n, action: 'Receive', run: props.onReceive },
+    { title: 'Create a Platform identity', text: 'It owns the encrypted records and pays for them', done: platform.identityId != null, action: 'Open Platform', run: () => props.onPage('Platform') },
+    { title: 'Publish the records', text: 'After that the phrase alone restores everything', done: false, action: 'Open Platform', run: () => props.onPage('Platform') }
+  ]
+  const next = steps.findIndex(({ done }) => !done)
+
+  return (
+    <Card className='flush' title='Finish the setup'>
+      <ol className='steps'>
+        {steps.map((step, index) => (
+          <li key={step.title} className={step.done ? 'done' : ''}>
+            <span className='step-mark'>{step.done ? <Icon name='check' size={14} /> : index + 1}</span>
+            <span className='grow'><strong>{step.title}</strong>{!step.done && <div className='muted fine'>{step.text}</div>}</span>
+            {index === next && <button className='small' onClick={step.run}>{step.action}</button>}
+          </li>
+        ))}
+      </ol>
+    </Card>
+  )
+}
+
+function UnsettledPayments () {
+  const view = useTreasury()
+  const action = useAction()
+  const unsettled = view.sends.filter(send => send.status === 'unknown' || send.status === 'broadcasting')
+
+  if (unsettled.length === 0) {
+    return action.done != null || action.error != null ? <Result action={action} /> : null
+  }
+
+  return (
+    <Card title='Payments with an unknown result'>
+      <Notice tone='warn'>Do not pay again. The coins are reserved, and resending repeats the same signed transaction, so the recipient can not be paid twice.</Notice>
+      {unsettled.map(send => (
+        <div className='spread' key={send.id}>
+          <div><strong className='money'>{shortDash(send.amount)} DASH</strong> to <span className='mono' title={send.recipient}>{short(send.recipient)}</span><div className='muted fine'>{formatTime(send.createdAt)}{send.error != null && ` · ${send.error}`}</div></div>
+          <div className='row'>
+            <button className='small danger' disabled={action.busy} onClick={() => { void action.run(async () => { await call('send.discard', { id: send.id }); return 'The payment was discarded, its coins are free' }) }}>Discard</button>
+            <button className='small' disabled={action.busy} onClick={() => { void action.run(async () => { await call('send.retry', { id: send.id }) }) }}>Check and resend</button>
+          </div>
+        </div>
+      ))}
+      <Result action={action} />
+    </Card>
   )
 }

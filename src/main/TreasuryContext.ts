@@ -239,8 +239,10 @@ export class TreasuryContext {
     const treasuries = await Promise.all(ids.map(async id => {
       const vault = this.vault.parse(await this.store.readVault(id))
 
-      return { id, network: vault.network, createdAt: vault.createdAt, keyring: ((await this.store.readKeyring(id))?.length ?? 0) > 0 && this.keyring?.available() === true }
+      return { id, network: vault.network, createdAt: vault.createdAt, ...await this.store.readInfo(id), keyring: ((await this.store.readKeyring(id))?.length ?? 0) > 0 && this.keyring?.available() === true }
     }))
+
+    treasuries.sort((a, b) => (b.openedAt ?? 0) - (a.openedAt ?? 0) || b.createdAt - a.createdAt)
 
     return { treasuries, open: this.session != null ? this.view(this.session) : null }
   }

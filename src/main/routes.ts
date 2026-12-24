@@ -109,6 +109,8 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
     },
     'treasury.open': { schema: z.strictObject({ id, password }), run: async ({ id, password }) => await treasury.open(id, password) },
     'treasury.openWithKeyring': { schema: z.strictObject({ id }), run: async ({ id }) => await treasury.openWithKeyring(id) },
+    'treasury.setLabel': { schema: z.strictObject({ id, label: z.string().trim().max(60) }), run: async ({ id, label }) => await treasury.setLabel(id, label) },
+    'treasury.remove': { schema: z.strictObject({ id, confirmation: z.string().max(100) }), run: async ({ id, confirmation }) => await treasury.remove(id, confirmation) },
     'treasury.lock': { schema: nothing, run: () => treasury.lock() },
     'treasury.close': { schema: nothing, run: () => treasury.close() },
     'treasury.changePassword': { schema: z.strictObject({ current: password, next: password }), run: async ({ current, next }) => await treasury.changePassword(current, next) },

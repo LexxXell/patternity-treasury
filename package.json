@@ -1,7 +1,7 @@
 {
   "name": "patternity-treasury",
   "productName": "Patternity Treasury",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local desktop treasury for organizations on Dash: HD wallet, projects and encrypted metadata on Dash Platform",
   "author": "Patternity",
   "homepage": "https://patternity.github.io",
@@ -33,6 +33,8 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/onest": "5.3.2",
     "@types/node": "24.19.5",
     "@types/qrcode": "1.5.6",
     "@types/react": "19.2.7",

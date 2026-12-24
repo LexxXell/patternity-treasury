@@ -89,7 +89,14 @@ export interface Workspace {
   settings: Settings
 }
 
+/** Not secret and not encrypted, the sign-in screen needs it before the password */
+export interface LocalInfo {
+  label: string
+  openedAt: number | null
+}
+
 const WORKSPACE_FILE = 'workspace.enc'
+const INFO_FILE = 'local.json'
 const VAULT_FILE = 'vault.json'
 
 export function serialize (value: unknown): string {
@@ -167,6 +174,28 @@ export class WorkspaceStore {
 
   async writeKeyring (id: string, data: Uint8Array): Promise<void> {
     await writeAtomic(join(this.treasuryDir(id), 'keyring.bin'), data)
+  }
+
+  async readInfo (id: string): Promise<LocalInfo> {
+    try {
+      const { label, openedAt } = JSON.parse(await readFile(join(this.treasuryDir(id), INFO_FILE), 'utf8')) as Partial<LocalInfo>
+
+      return { label: typeof label === 'string' ? label : '', openedAt: typeof openedAt === 'number' ? openedAt : null }
+    } catch {
+      // Absent for treasuries of earlier versions, and never worth refusing to open one
+      return { label: '', openedAt: null }
+    }
+  }
+
+  async writeInfo (id: string, info: LocalInfo): Promise<void> {
+    await writeAtomic(join(this.treasuryDir(id), INFO_FILE), JSON.stringify(info))
+  }
+
+  /** Waits for the writes in progress, they would create the directory again */
+  async remove (id: string): Promise<void> {
+    const dir = this.treasuryDir(id)
+    await this.queue
+    await rm(dir, { recursive: true, force: true })
   }
 
   async readWorkspace (id: string, key: Uint8Array): Promise<Workspace> {

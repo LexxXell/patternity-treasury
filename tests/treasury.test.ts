@@ -99,6 +99,38 @@ describe('Creation and access', () => {
   })
 })
 
+describe('Sign-in screen', () => {
+  test('the last opened treasury is the first', async () => {
+    const app = createApp(new FakeChain(), new FakePlatform())
+    await restore(app)
+    const first = app.context.session?.id as string
+    await restore(app, MNEMONIC, 'another wallet')
+    const second = app.context.session?.id as string
+    expect((await app.context.state()).treasuries.map(({ id }) => id)).toEqual([second, first])
+    await new Promise(resolve => setTimeout(resolve, 5))
+    await app.treasury.open(first, PASSWORD)
+    await app.treasury.setLabel(first, 'Main')
+    expect((await app.context.state()).treasuries).toMatchObject([{ id: first, label: 'Main' }, { id: second, label: '' }])
+  })
+
+  test('removes only a closed treasury and only with its code', async () => {
+    const app = createApp(new FakeChain(), new FakePlatform())
+    await restore(app)
+    const id = app.context.session?.id as string
+    const code = id.split('-')[1]
+    await expect(app.treasury.remove(id, code)).rejects.toThrow(/Close the treasury/)
+    app.treasury.close()
+    await expect(app.treasury.remove(id, 'testnet')).rejects.toThrow(/does not match/)
+    await expect(app.treasury.remove('../..', '..')).rejects.toThrow(/Unknown treasury/)
+    expect((await app.context.state()).treasuries).toHaveLength(1)
+    await app.treasury.remove(id, code)
+    expect((await app.context.state()).treasuries).toHaveLength(0)
+    // The phrase brings it back
+    await restore(app)
+    expect(app.context.session?.id).toBe(id)
+  })
+})
+
 describe('Secrets', () => {
   test('never reach files, logs, the renderer view or reports in plain text', async () => {
     const logs: string[] = []

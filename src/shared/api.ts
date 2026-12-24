@@ -28,6 +28,9 @@ export interface Api {
   'treasury.restore': (input: { network: Network, mnemonic: string, passphrase: string, password: string, useDescriptor: boolean }) => void
   'treasury.open': (input: { id: string, password: string }) => void
   'treasury.openWithKeyring': (input: { id: string }) => void
+  'treasury.setLabel': (input: { id: string, label: string }) => void
+  /** Deletes the local files, the confirmation is the fingerprint of the wallet */
+  'treasury.remove': (input: { id: string, confirmation: string }) => void
   'treasury.lock': (input: null) => void
   'treasury.close': (input: null) => void
   'treasury.changePassword': (input: { current: string, next: string }) => void

@@ -102,6 +102,26 @@ export class TreasuryController {
     await this.start(id, vault, Uint8Array.from(Buffer.from(keyring.decrypt(stored), 'base64')))
   }
 
+  setLabel = async (id: string, label: string): Promise<void> => {
+    this.assertExists(id)
+    await this.context.store.writeInfo(id, { ...await this.context.store.readInfo(id), label })
+  }
+
+  /** Without the recovery phrase or a backup nothing brings the treasury back */
+  remove = async (id: string, confirmation: string): Promise<void> => {
+    this.assertExists(id)
+
+    if (this.context.session?.id === id) {
+      throw new Error('Close the treasury before removing it')
+    }
+
+    if (confirmation.trim().toLowerCase() !== id.split('-')[1]) {
+      throw new Error('The code does not match this treasury')
+    }
+
+    await this.context.store.remove(id)
+  }
+
   /** Forgets signing keys, and the whole treasury when the user prefers it */
   lock = (): void => {
     if (this.context.session?.workspace.settings.hideOnLock === true) {
@@ -204,6 +224,7 @@ export class TreasuryController {
     await this.context.store.writeWorkspace(id, workspaceKey, workspace)
     await this.context.store.writeVault(id, vault)
     this.context.session = { id, vault, workspaceKey, workspace, keyringEnabled: false, signer: null }
+    await this.rememberOpening(id)
   }
 
   /** Encrypted with an NDK key, so any installation with the recovery phrase opens it */
@@ -336,6 +357,7 @@ export class TreasuryController {
 
       this.context.close()
       this.context.session = { id, vault, workspaceKey, workspace, keyringEnabled: false, signer: null }
+      await this.rememberOpening(id)
 
       return this.context.session
     } finally {
@@ -349,5 +371,19 @@ export class TreasuryController {
 
     this.context.close()
     this.context.session = { id, vault, workspaceKey, workspace, keyringEnabled: stored != null && stored.length > 0, signer: null }
+    await this.rememberOpening(id)
+  }
+
+  private assertExists (id: string): void {
+    if (!this.context.store.exists(id)) {
+      throw new Error('Unknown treasury')
+    }
+  }
+
+  /** The last opened treasury comes first on the sign-in screen */
+  private async rememberOpening (id: string): Promise<void> {
+    const info = await this.context.store.readInfo(id)
+    // A treasury opens even when this convenience can not be saved
+    await this.context.store.writeInfo(id, { ...info, openedAt: Date.now() }).catch(() => {})
   }
 }
