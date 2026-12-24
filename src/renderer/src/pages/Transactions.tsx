@@ -18,10 +18,13 @@ export function Transactions () {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [more, setMore] = useState(false)
+  const [dust, setDust] = useState(false)
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [selected, setSelected] = useState<LedgerEntry | null>(null)
 
-  const all = scope === 'all' ? view.transactions : view.projectTransactions[scope] ?? []
+  const scoped = scope === 'all' ? view.transactions : view.projectTransactions[scope] ?? []
+  const dusty = scoped.filter(entry => entry.dust).length
+  const all = dust ? scoped : scoped.filter(entry => !entry.dust)
   const addresses = view.addresses.filter(address => address.used && (scope === 'all' || (address.projectId ?? '') === scope))
   const address = view.addresses.find(item => item.id === addressId)
   const needle = search.trim().toLowerCase()
@@ -67,6 +70,7 @@ export function Transactions () {
       )}
       <Result action={action} />
       {filtered && <div className='row muted'>{plural(entries.length, 'transaction')} found<button className='link' onClick={clear}>Clear filters</button></div>}
+      {dusty > 0 && <label className='check'><input type='checkbox' checked={dust} onChange={event => setDust(event.target.checked)} />Show dust ({dusty})</label>}
       <Card className='flush'>
         <TransactionList entries={entries.slice(0, limit)} onSelect={setSelected} scoped={scope !== 'all'} empty={filtered ? 'Nothing matches these filters.' : undefined} />
         {entries.length > limit && <button onClick={() => setLimit(limit + PAGE_SIZE)}>Show more</button>}

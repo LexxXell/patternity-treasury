@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { chmod, mkdir, open as openFile, readFile, readdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { DEFAULT_DUST_LIMIT } from '../../shared/constants'
 import type { AssetLockStatus, CoreTx, LocalRecord, Network, ProjectIdentity, SendStatus, Settings, Utxo } from '../../shared/types'
 import { open, seal, type VaultFile } from './VaultService'
 
@@ -131,7 +132,9 @@ export async function writeAtomic (path: string, data: string | Uint8Array): Pro
 
 /** Reads a workspace of this or an earlier version */
 export function parseWorkspace (text: string): Workspace {
-  return { ...{ projectIdentities: {} }, ...deserialize<Workspace>(text) }
+  const workspace = { ...{ projectIdentities: {} }, ...deserialize<Workspace>(text) }
+
+  return { ...workspace, settings: { ...{ dustLimit: DEFAULT_DUST_LIMIT }, ...workspace.settings } }
 }
 
 export class WorkspaceStore {

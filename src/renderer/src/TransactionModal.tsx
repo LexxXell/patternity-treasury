@@ -28,6 +28,7 @@ export function TransactionModal (props: { entry: LedgerEntry, onClose: () => vo
         <dt>Your addresses</dt><dd>{entry.addresses.map(address => <div key={address} className='mono wrap'>{address}</div>)}</dd>
         <dt>Transaction</dt><dd><span className='mono wrap'>{entry.txid}</span><div className='row' style={{ marginTop: 6 }}><Copy value={entry.txid} label='Copy' /><OpenLink kind='transaction' value={entry.txid}>Open in explorer</OpenLink></div></dd>
       </dl>
+      {entry.dust && <Notice tone='info'>Dust: a tiny payment from a stranger, usually sent to see which addresses belong together. It is never spent and not counted in the balance. The limit is in Settings, Security.</Notice>}
       {entry.uncertainty != null && <Notice tone='warn'>{entry.uncertainty}</Notice>}
       <CategoryInput value={category} onChange={setCategory} />
       <Field label='Note' hint='Encrypted, published with the next synchronization'>

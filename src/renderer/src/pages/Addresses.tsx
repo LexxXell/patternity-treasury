@@ -81,7 +81,7 @@ function AddressDetails (props: { address: AddressView, onClose: () => void }) {
         <div className='row'><Copy value={address.address} label='Copy address' className='' />{address.branch === 0 && <button type='button' disabled={!view.recovery.complete} onClick={() => setEditing(true)}>Edit</button>}</div>
       </div>
       <dl className='facts'>
-        <dt>Balance</dt><dd><Money value={address.balance} /> DASH</dd>
+        <dt>Balance</dt><dd><Money value={address.balance} /> DASH{address.dust > 0n && <div className='muted fine'>And <Money value={address.dust} /> of dust, set aside</div>}</dd>
         <dt>Project</dt><dd>{projectName(view, address.projectId)}</dd>
         <dt>Purpose</dt><dd>{address.purpose}</dd>
         {address.description !== '' && <><dt>Description</dt><dd className='wrap'>{address.description}</dd></>}

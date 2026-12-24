@@ -40,8 +40,8 @@ export class ExportController {
       ]),
       addresses: () => exporter.addresses(view.addresses.filter(inScope), projectName),
       transactions: () => transactions(entries),
-      incoming: () => transactions(entries.filter(({ direction }) => direction === 'incoming')),
-      dao: () => transactions(entries.filter(({ source }) => source === 'dao')),
+      incoming: () => transactions(entries.filter(({ direction, dust }) => direction === 'incoming' && !dust)),
+      dao: () => transactions(entries.filter(({ source, dust }) => source === 'dao' && !dust)),
       expenses: () => transactions(entries.filter(({ direction }) => direction === 'outgoing'))
     }
 

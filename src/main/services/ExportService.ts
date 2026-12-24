@@ -31,9 +31,9 @@ export class ExportService {
   }
 
   balances (rows: Array<{ name: string, totals: ScopeTotals }>): string {
-    return this.csv(['Project', 'Balance', 'Confirmed', 'Unconfirmed', 'Received', 'Received from DAO', 'Donations', 'Sent', 'Transfers in', 'Transfers out', 'Network fees'],
+    return this.csv(['Project', 'Balance', 'Confirmed', 'Unconfirmed', 'Received', 'Received from DAO', 'Donations', 'Sent', 'Transfers in', 'Transfers out', 'Network fees', 'Dust set aside'],
       rows.map(({ name, totals }) => [name, ...[totals.balance, totals.confirmed, totals.unconfirmed, totals.received, totals.receivedDao,
-        totals.receivedDonations, totals.sent, totals.transfersIn, totals.transfersOut, totals.fees].map(formatDash)]))
+        totals.receivedDonations, totals.sent, totals.transfersIn, totals.transfersOut, totals.fees, totals.dust].map(formatDash)]))
   }
 
   addresses (addresses: AddressView[], projectName: (id: string | null) => string): string {
@@ -47,7 +47,7 @@ export class ExportService {
 
     return this.csv(projectName != null ? [...header, 'Projects'] : header, entries.map(entry => [
       date(entry.time), entry.txid, entry.direction, formatDash(entry.amount), entry.fee != null ? formatDash(entry.fee) : null,
-      entry.source, entry.category, entry.note, entry.confirmations, entry.addresses.join(' '), entry.uncertainty,
+      entry.source, entry.category, entry.note, entry.confirmations, entry.addresses.join(' '), entry.dust ? 'Dust, set aside and not in the balance' : entry.uncertainty,
       ...(projectName != null ? [entry.projectIds.map(projectName).join('; ')] : [])
     ]))
   }

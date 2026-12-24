@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { Transaction } from 'dash-core-sdk'
 import type { CoinSource } from '../../shared/api'
 import type { Branch, SendPreview, Utxo } from '../../shared/types'
+import { outpoint } from '../services/LedgerService'
 import type { BuiltTransaction, OutputFactory } from '../services/TransactionService'
 import type { StoredSend, Workspace } from '../services/WorkspaceStore'
 import type { Session, TreasuryContext } from '../TreasuryContext'
@@ -68,7 +69,7 @@ export class CoreController {
     })
   }
 
-  /** Coins that may be spent now. Coins of a payment that may still confirm are never offered again */
+  /** Coins that may be spent now. Dust and coins of a payment that may still confirm are never offered */
   spendable (workspace: Workspace, source: CoinSource): Utxo[] {
     const owned = this.context.owned(workspace)
     const wanted = new Set(source.addressIds.map(id => this.context.record(workspace, 'address', id)?.data.address))
@@ -76,6 +77,7 @@ export class CoreController {
       ...workspace.sends.filter(send => send.status !== 'discarded').flatMap(send => send.inputs),
       ...workspace.assetLocks.flatMap(lock => lock.inputs)
     ])
+    const dust = this.context.dust(workspace, owned)
     const locked = new Set(workspace.core.txs.filter(tx => tx.instantLocked).map(tx => tx.txid))
 
     return workspace.core.utxos.filter(utxo => {
@@ -83,7 +85,7 @@ export class CoreController {
 
       return own != null && source.projectIds.includes(own.projectId) &&
         (wanted.size === 0 || wanted.has(utxo.address)) &&
-        !reserved.has(`${utxo.txid}:${utxo.vout}`) &&
+        !reserved.has(outpoint(utxo)) && !dust.has(outpoint(utxo)) &&
         (utxo.height != null || locked.has(utxo.txid))
     })
   }

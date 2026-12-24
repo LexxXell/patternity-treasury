@@ -4,7 +4,7 @@ import { GAP_LIMIT } from './constants'
 import { CoreService, DashscanCoreSource, type CoreSource } from './services/CoreService'
 import { ExportService } from './services/ExportService'
 import { KeyService } from './services/KeyService'
-import { LedgerService, type OwnedMap, type TxAnnotation } from './services/LedgerService'
+import { LedgerService, outpoint, type OwnedMap, type TxAnnotation } from './services/LedgerService'
 import { MetadataCipher, type PayloadContext } from './services/MetadataCipher'
 import { NdkService } from './services/NdkService'
 import { PlatformService, SdkPlatformSource, type PlatformSigner, type PlatformSource } from './services/PlatformService'
@@ -207,6 +207,10 @@ export class TreasuryContext {
     return this.keys.deriveAddress(xpub, workspace.network, branch, index)
   }
 
+  dust (workspace: Workspace, owned: OwnedMap): Set<string> {
+    return this.ledger.dust(workspace.core.utxos, workspace.core.txs, owned, workspace.settings.dustLimit)
+  }
+
   /** Every address the wallet controls inside of the scanned window */
   owned (workspace: Workspace): OwnedMap {
     const owned: OwnedMap = new Map()
@@ -252,11 +256,12 @@ export class TreasuryContext {
     const { workspace } = session
     const { core, platform } = workspace
     const owned = this.owned(workspace)
+    const dust = this.dust(workspace, owned)
     const annotations = new Map<string, TxAnnotation>(this.recordsOf(workspace, 'txNote').map(({ data }) => [data.txid, data]))
     const scoped = (scope: { all: true } | { projectId: string | null }) => {
-      const entries = this.ledger.entries(core.txs, owned, core.tip, scope, annotations)
+      const entries = this.ledger.entries(core.txs, owned, core.tip, scope, annotations, dust)
 
-      return { entries, totals: this.ledger.totals(entries, core.utxos, owned, scope) }
+      return { entries, totals: this.ledger.totals(entries, core.utxos, owned, scope, dust) }
     }
     const all = scoped({ all: true })
     const reserve = scoped({ projectId: null })
@@ -306,7 +311,13 @@ export class TreasuryContext {
 
   private addressViews (workspace: Workspace, owned: OwnedMap): AddressView[] {
     const balances = new Map<string, bigint>()
-    workspace.core.utxos.forEach(utxo => balances.set(utxo.address, (balances.get(utxo.address) ?? 0n) + utxo.amount))
+    const setAside = new Map<string, bigint>()
+    const dust = this.dust(workspace, owned)
+
+    for (const utxo of workspace.core.utxos) {
+      const target = dust.has(outpoint(utxo)) ? setAside : balances
+      target.set(utxo.address, (target.get(utxo.address) ?? 0n) + utxo.amount)
+    }
 
     const toView = (id: string, data: AddressData, dirty: boolean, conflict: boolean): AddressView => ({
       ...data,
@@ -315,6 +326,7 @@ export class TreasuryContext {
       conflict,
       path: this.keys.addressPath(workspace.network, data.accountIndex, data.branch, data.index),
       balance: balances.get(data.address) ?? 0n,
+      dust: setAside.get(data.address) ?? 0n,
       used: workspace.core.addresses[data.address] != null
     })
 

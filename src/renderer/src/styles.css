@@ -42,7 +42,7 @@ input[type=checkbox].switch { width: 34px; height: 20px; margin: 0; border-radiu
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; } .field > .label, legend { color: var(--soft); font-size: 13px; font-weight: 500; } legend { padding: 0; margin-bottom: 7px; } .field > .hint { color: var(--muted); font-size: 12.5px; line-height: 1.45; } .hint.bad { color: var(--bad); } .hint.good { color: var(--good); }
 .with-button { position: relative; } .with-button > input { padding-right: 42px; } .with-button > button { position: absolute; top: 3px; right: 3px; }
-.with-unit { position: relative; } .with-unit > input { padding-right: 60px; font-variant-numeric: tabular-nums; } .with-unit > span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 13px; pointer-events: none; }
+.with-unit { position: relative; } .setting .with-unit { width: 150px; } .with-unit > input { padding-right: 60px; font-variant-numeric: tabular-nums; } .with-unit > span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 13px; pointer-events: none; }
 .with-icon { position: relative; } .with-icon > input { padding-left: 36px; } .with-icon > .icon { position: absolute; left: 11px; top: 11px; color: var(--muted); }
 .check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 

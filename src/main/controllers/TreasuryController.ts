@@ -1,7 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import type { Network, RecoveryDescriptor, Settings, TreasuryData } from '../../shared/types'
-import { DERIVATION_SCHEME, NDK_CONFIG_VERSION } from '../../shared/constants'
+import { DEFAULT_DUST_LIMIT, DERIVATION_SCHEME, NDK_CONFIG_VERSION } from '../../shared/constants'
 import { XPUB_POOL } from '../constants'
 import { open, seal, type VaultFile, type VaultSecrets } from '../services/VaultService'
 import { deserialize, parseWorkspace, serialize, writeAtomic, type Workspace } from '../services/WorkspaceStore'
@@ -345,7 +345,7 @@ export class TreasuryController {
         sends: [],
         assetLocks: [],
         projectIdentities: {},
-        settings: { autoLockMinutes: 10, hideOnLock: false }
+        settings: { autoLockMinutes: 10, hideOnLock: false, dustLimit: DEFAULT_DUST_LIMIT }
       }
 
       const workspaceKey = Uint8Array.from(randomBytes(32))

@@ -215,6 +215,10 @@ async function recover (): Promise<void> {
       await resize(app, 1320, 860)
     }
 
+    await open(page, 'Settings')
+    await page.getByRole('tab', { name: 'Security' }).click()
+    check('the dust filter is on', await page.getByLabel('Dust limit').inputValue() === '0.0001')
+    await page.screenshot({ path: join(output, '16-security.png') })
     await open(page, 'Overview')
     await page.locator('.chart').hover()
     check('the chart tells the balance of a moment', await page.locator('.tip').count() === 1)

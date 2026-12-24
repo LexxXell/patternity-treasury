@@ -25,14 +25,14 @@ export function Overview (props: { onPage: (page: Page) => void, onProject: (id:
             <div className='amount'>{core.lastSync == null ? <span className='muted'>…</span> : <><Money value={totals.balance} /><small>DASH</small></>}</div>
             {totals.unconfirmed > 0n && <span className='muted fine'>{shortDash(totals.unconfirmed)} of it is not confirmed yet</span>}
           </div>
-          <BalanceChart entries={view.transactions} balance={totals.balance} />
+          <BalanceChart entries={view.transactions.filter(({ dust }) => !dust)} balance={totals.balance} />
         </div>
         <Totals totals={totals} />
       </Card>
       <Setup {...props} />
       <div className='columns'>
         <Card className='flush' title='Recent transactions' actions={view.transactions.length > 0 && <button className='link' onClick={() => props.onPage('Transactions')}>All transactions</button>}>
-          <TransactionList compact entries={view.transactions.slice(0, 7)} onSelect={setSelected} />
+          <TransactionList compact entries={view.transactions.filter(({ dust }) => !dust).slice(0, 7)} onSelect={setSelected} />
         </Card>
         <Card title='Where the funds are'>
           <div className='allocation'>

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { z } from 'zod'
 import type { Api, Channel, Input, Output, Reply } from '../shared/api'
-import { EXPLORER_TX } from '../shared/constants'
+import { EXPLORER_TX, MAX_DUST_LIMIT } from '../shared/constants'
 import { CoreController } from './controllers/CoreController'
 import { ExportController } from './controllers/ExportController'
 import { MetadataController } from './controllers/MetadataController'
@@ -115,7 +115,7 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
     'treasury.close': { schema: nothing, run: () => treasury.close() },
     'treasury.changePassword': { schema: z.strictObject({ current: password, next: password }), run: async ({ current, next }) => await treasury.changePassword(current, next) },
     'treasury.setKeyring': { schema: z.strictObject({ enabled: z.boolean() }), run: async ({ enabled }) => await treasury.setKeyring(enabled) },
-    'treasury.updateSettings': { schema: z.strictObject({ autoLockMinutes: z.int().min(1).max(240), hideOnLock: z.boolean() }), run: async settings => await treasury.updateSettings(settings) },
+    'treasury.updateSettings': { schema: z.strictObject({ autoLockMinutes: z.int().min(1).max(240), hideOnLock: z.boolean(), dustLimit: z.bigint().min(0n).max(MAX_DUST_LIMIT) }), run: async settings => await treasury.updateSettings(settings) },
     'treasury.update': { schema: z.strictObject(project), run: async input => await treasury.updateTreasury(input) },
 
     'backup.pickDescriptor': {

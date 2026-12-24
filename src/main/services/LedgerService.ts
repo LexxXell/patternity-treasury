@@ -24,11 +24,25 @@ const NOT_EXACT = {
   shared: 'Paid by several projects, the split between them is not known exactly'
 }
 
+export const outpoint = ({ txid, vout }: Pick<Utxo, 'txid' | 'vout'>): string => `${txid}:${vout}`
+
 const sum = (values: bigint[]): bigint => values.reduce((total, value) => total + value, 0n)
 
 /** Pure accounting over Core transactions, every amount is integer duffs */
 export class LedgerService {
-  entry (tx: CoreTx, owned: OwnedMap, tip: number | null, scope: Scope, annotation?: TxAnnotation): (LedgerEntry & { transferIn: bigint, transferOut: bigint }) | null {
+  /**
+   * Unspent coins below the limit that strangers sent. Spending one together with
+   * others would link the addresses of the organization, which is what dust is sent for.
+   * A coin of an own transaction is never dust, whatever its size.
+   */
+  dust (utxos: Utxo[], txs: CoreTx[], owned: OwnedMap, limit: bigint): Set<string> {
+    const small = utxos.filter(({ amount }) => amount < limit)
+    const paidByUs = new Set(txs.filter(tx => tx.inputs.some(({ address }) => address != null && owned.has(address))).map(({ txid }) => txid))
+
+    return new Set(small.filter(({ txid }) => !paidByUs.has(txid)).map(outpoint))
+  }
+
+  entry (tx: CoreTx, owned: OwnedMap, tip: number | null, scope: Scope, annotation?: TxAnnotation, dust: Set<string> = new Set()): (LedgerEntry & { transferIn: bigint, transferOut: bigint }) | null {
     const inScope = (address: string | null): boolean => {
       const own = address != null ? owned.get(address) : undefined
 
@@ -64,6 +78,7 @@ export class LedgerService {
       ...this.related(tx, owned, scope),
       transferIn: 0n,
       transferOut: 0n,
+      dust: false,
       source: null
     }
 
@@ -86,6 +101,7 @@ export class LedgerService {
         amount: gained,
         fee: null,
         uncertainty: null,
+        dust: scopeOutputs.every(output => dust.has(outpoint({ txid: tx.txid, vout: output.index }))),
         source: this.source(scopeOutputs.map(output => owned.get(output.address as string)?.purpose ?? null), annotation)
       }
     }
@@ -117,11 +133,11 @@ export class LedgerService {
   }
 
   /** Newest first, transactions without a block on top. A transaction appears once however many addresses it touches */
-  entries (txs: CoreTx[], owned: OwnedMap, tip: number | null, scope: Scope, annotations: Map<string, TxAnnotation>): Array<LedgerEntry & { transferIn: bigint, transferOut: bigint }> {
+  entries (txs: CoreTx[], owned: OwnedMap, tip: number | null, scope: Scope, annotations: Map<string, TxAnnotation>, dust: Set<string> = new Set()): Array<LedgerEntry & { transferIn: bigint, transferOut: bigint }> {
     const unique = new Map(txs.map(tx => [tx.txid, tx]))
 
     return [...unique.values()]
-      .map(tx => this.entry(tx, owned, tip, scope, annotations.get(tx.txid)))
+      .map(tx => this.entry(tx, owned, tip, scope, annotations.get(tx.txid), dust))
       .filter(entry => entry != null)
       .sort((a, b) => (b.height ?? Infinity) === (a.height ?? Infinity)
         // One block has one time, the id keeps the order the same everywhere
@@ -129,15 +145,20 @@ export class LedgerService {
         : (b.height ?? Infinity) - (a.height ?? Infinity))
   }
 
-  totals (entries: Array<LedgerEntry & { transferIn: bigint, transferOut: bigint }>, utxos: Utxo[], owned: OwnedMap, scope: Scope): ScopeTotals {
+  totals (entries: Array<LedgerEntry & { transferIn: bigint, transferOut: bigint }>, utxos: Utxo[], owned: OwnedMap, scope: Scope, dust: Set<string> = new Set()): ScopeTotals {
     const totals: ScopeTotals = {
-      balance: 0n, confirmed: 0n, unconfirmed: 0n, received: 0n, receivedDao: 0n, receivedDonations: 0n, sent: 0n, transfersIn: 0n, transfersOut: 0n, fees: 0n
+      balance: 0n, dust: 0n, confirmed: 0n, unconfirmed: 0n, received: 0n, receivedDao: 0n, receivedDonations: 0n, sent: 0n, transfersIn: 0n, transfersOut: 0n, fees: 0n
     }
 
     for (const utxo of utxos) {
       const own = owned.get(utxo.address)
 
       if (own == null || (!('all' in scope) && own.projectId !== scope.projectId)) {
+        continue
+      }
+
+      if (dust.has(outpoint(utxo))) {
+        totals.dust += utxo.amount
         continue
       }
 
@@ -150,7 +171,7 @@ export class LedgerService {
       }
     }
 
-    for (const entry of entries) {
+    for (const entry of entries.filter(({ dust }) => !dust)) {
       totals.fees += entry.fee ?? 0n
       totals.transfersIn += entry.transferIn
       totals.transfersOut += entry.transferOut

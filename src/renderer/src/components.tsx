@@ -37,7 +37,7 @@ export function Money (props: { value: bigint, sign?: boolean, pad?: boolean, cl
 export function Totals (props: { totals: ScopeTotals, transfers?: boolean }) {
   const { totals } = props
   const values: Array<[string, bigint]> = [
-    ['Received', totals.received], ['From DAO proposals', totals.receivedDao], ['Donations', totals.receivedDonations], ['Sent', totals.sent], ['Network fees', totals.fees],
+    ['Received', totals.received], ['From DAO proposals', totals.receivedDao], ['Donations', totals.receivedDonations], ['Sent', totals.sent], ['Network fees', totals.fees], ['Dust set aside', totals.dust],
     ...(props.transfers === true ? [['Moved in', totals.transfersIn], ['Moved out', totals.transfersOut]] as Array<[string, bigint]> : [])
   ]
   const shown = values.filter(([, value]) => value !== 0n)
@@ -302,7 +302,7 @@ export function TransactionList (props: { entries: LedgerEntry[], onSelect: (ent
           first && <div className='day' key={`${day}-${index}`}>{day}</div>,
           <button key={entry.txid} type='button' className='entry' onClick={() => props.onSelect(entry)}>
             <DirectionIcon entry={entry} />
-            <span><span className='title'><span className='ellipsis'>{entryTitle(entry)}</span>{entry.source === 'dao' && <Badge tone='info'>DAO</Badge>}{!isFinal(entry) && <Confirmations entry={entry} />}</span><small className='ellipsis'>{entry.time != null && formatClock(entry.time)}{props.compact === true ? ` · ${place}` : entry.note !== '' && entry.category !== '' ? ` · ${entry.category}` : ''}</small></span>
+            <span><span className='title'><span className='ellipsis'>{entryTitle(entry)}</span>{entry.dust && <Badge>Dust</Badge>}{entry.source === 'dao' && !entry.dust && <Badge tone='info'>DAO</Badge>}{!isFinal(entry) && <Confirmations entry={entry} />}</span><small className='ellipsis'>{entry.time != null && formatClock(entry.time)}{props.compact === true ? ` · ${place}` : entry.note !== '' && entry.category !== '' ? ` · ${entry.category}` : ''}</small></span>
             <span className='where soft ellipsis'>{props.scoped === true ? <span className='mono muted'>{short(entry.txid, 6)}</span> : place}</span>
             <span><Money value={signedAmount(entry)} pad sign={entry.direction === 'incoming' || props.scoped === true} className={entry.direction} />{entry.uncertainty != null && <span title={entry.uncertainty}> ≈</span>}</span>
           </button>

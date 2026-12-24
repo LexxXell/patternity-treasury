@@ -138,13 +138,17 @@ export interface LedgerEntry {
   addresses: string[]
   /** Reason why the amounts are not exact, null when they are */
   uncertainty: string | null
+  /** Tiny coins from a stranger, kept out of balances and payments */
+  dust: boolean
   source: 'dao' | 'donation' | 'other' | null
   note: string
   category: string
 }
 
 export interface ScopeTotals {
+  /** Everything that can be spent, so without dust */
   balance: bigint
+  dust: bigint
   confirmed: bigint
   unconfirmed: bigint
   received: bigint
@@ -160,6 +164,7 @@ export interface AddressView extends AddressData {
   id: string
   path: string
   balance: bigint
+  dust: bigint
   used: boolean
   dirty: boolean
   conflict: boolean
@@ -250,6 +255,8 @@ export interface Settings {
   autoLockMinutes: number
   /** Close the whole treasury on lock instead of keeping the watch-only view */
   hideOnLock: boolean
+  /** Coins from strangers below this amount are set aside, in duffs. 0 turns the filter off */
+  dustLimit: bigint
 }
 
 export interface TreasuryView {

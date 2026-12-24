@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
+import { parseDash } from '../../../shared/money'
 import type { AppState } from '../../../shared/types'
 import { ExportButtons } from '../ExportButtons'
 import { Card, Copy, Field, isNewPassword, NewPassword, Notice, PasswordField, PasswordModal, Result, Tabs } from '../components'
-import { call, plural, useAction, useTreasury } from '../lib'
+import { call, plural, shortDash, useAction, useTreasury } from '../lib'
 import { LabelModal } from '../Onboarding'
 
 type Tab = 'organization' | 'security' | 'backups' | 'reports' | 'details'
@@ -70,6 +71,7 @@ function Security (props: { onChange: () => Promise<void> }) {
   const action = useAction()
   const password = useAction()
   const { settings } = view
+  const [dust, setDust] = useState(shortDash(view.settings.dustLimit))
   const [minutes, setMinutes] = useState(String(settings.autoLockMinutes))
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
@@ -89,6 +91,10 @@ function Security (props: { onChange: () => Promise<void> }) {
           </Setting>
           <Setting title='Close everything on lock' text='Balances and names are hidden too, and the master password is needed to see them again.'>
             <input type='checkbox' className='switch' role='switch' aria-label='Close everything on lock' checked={settings.hideOnLock} onChange={event => { void save(async () => { await call('treasury.updateSettings', { ...settings, hideOnLock: event.target.checked }) }) }} />
+          </Setting>
+          <Setting title='Set dust aside' text='Coins from strangers below this amount are never spent, so nobody can link your addresses with them. 0 turns the filter off.'>
+            <span className='with-unit'><input inputMode='decimal' aria-label='Dust limit' value={dust} onChange={event => setDust(event.target.value)} /><span>DASH</span></span>
+            <button disabled={dust === shortDash(settings.dustLimit)} onClick={() => { void save(async () => { await call('treasury.updateSettings', { ...settings, dustLimit: Number(dust) === 0 ? 0n : parseDash(dust.replace(',', '.')) }) }) }}>Save</button>
           </Setting>
           <Setting title='View without a password' text={view.keyringAvailable ? 'Opens balances and history with the system keyring. Payments and publishing still need the master password.' : 'This system has no secure keyring.'}>
             <input type='checkbox' className='switch' role='switch' aria-label='View without a password' checked={view.keyringEnabled} disabled={!view.keyringAvailable} onChange={event => { void save(async () => { await call('treasury.setKeyring', { enabled: event.target.checked }) }) }} />

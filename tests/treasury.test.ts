@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { GAP_LIMIT } from '../src/main/constants'
 import { canonical } from '../src/main/services/PlatformService'
+import { parseWorkspace, serialize } from '../src/main/services/WorkspaceStore'
 import { CONTRACT, createApp, FakeChain, FakePlatform, freshApp, fundReserve, MNEMONIC, PASSWORD, registeredApp, restore } from './fakes'
 
 const RESERVE = { projectIds: [null], addressIds: [] }
@@ -39,9 +40,9 @@ describe('Creation and access', () => {
     // Watch-only: projects, addresses, balances and new addresses need no password
     const projectId = await app.metadata.createProject(project('A'))
     const addressId = await app.metadata.createAddress(address(projectId, 'Donations', 'Main'))
-    chain.fund(app.view.addresses.find(item => item.id === addressId)?.address as string, 5_000n)
+    chain.fund(app.view.addresses.find(item => item.id === addressId)?.address as string, 50_000n)
     await app.core.refresh()
-    expect(app.view.projects[0].totals.balance).toBe(5_000n)
+    expect(app.view.projects[0].totals.balance).toBe(50_000n)
     await expect(app.platform.synchronize()).rejects.toThrow(/Unlock Platform signing/)
 
     app.treasury.close()
@@ -53,7 +54,7 @@ describe('Creation and access', () => {
 
   test('closes completely when the user prefers it', async () => {
     const { app } = await freshApp()
-    await app.treasury.updateSettings({ autoLockMinutes: 5, hideOnLock: true })
+    await app.treasury.updateSettings({ autoLockMinutes: 5, hideOnLock: true, dustLimit: 0n })
     app.treasury.lock()
     expect(app.context.session).toBeNull()
   })
@@ -150,7 +151,10 @@ describe('Secrets', () => {
 
     for (const path of paths) {
       const content = readFileSync(path, 'latin1')
-      expect(statSync(path).mode & 0o077).toBe(0)
+      // Windows has no such modes, the profile of the user protects the files there
+      if (process.platform !== 'win32') {
+        expect(statSync(path).mode & 0o077).toBe(0)
+      }
 
       for (const secret of [...secrets, 'Confidential', workspace.identity?.id as string]) {
         expect(content.includes(secret), `${path} contains a secret`).toBe(false)
@@ -224,9 +228,9 @@ describe('Projects and addresses', () => {
   test('finds funds in accounts without metadata', async () => {
     const chain = new FakeChain()
     const donor = await freshApp(chain)
-    chain.fund(donor.app.context.derive(donor.app.workspace, 2, 0, 3), 7_000n)
+    chain.fund(donor.app.context.derive(donor.app.workspace, 2, 0, 3), 70_000n)
     const { app } = await freshApp(chain)
-    expect(app.view.totals.balance).toBe(7_000n)
+    expect(app.view.totals.balance).toBe(70_000n)
     await app.metadata.createProject(project('Next'))
     expect(app.view.projects[0].accountIndex).toBe(3)
   })
@@ -383,6 +387,45 @@ describe('Payments', () => {
     expect(send.fee).toBeGreaterThanOrEqual(size)
     expect(send.fee).toBeLessThan(size + 40n)
     await expect(app.core.prepareSend({ ...payment, amount: 100n })).rejects.toThrow(/dust/)
+  })
+})
+
+describe('Dust', () => {
+  test('from strangers is never spent and not counted, own small coins stay', async () => {
+    const { app, chain } = await freshApp()
+    const id = await app.metadata.createProject(project('A'))
+    const own = app.context.derive(app.workspace, 1, 0, 0)
+    const reserve = app.context.derive(app.workspace, 0, 0, 0)
+    chain.fund(own, 9_999n)
+    chain.fund(own, 10_000n)
+    chain.fund(own, 500_000n)
+    await fundReserve(app, chain, 100_000_000n)
+    const transfer = await app.core.prepareSend({ ...payment, recipient: own, amount: 5_000n })
+    await app.core.confirmSend(transfer.id, PASSWORD)
+    chain.mine()
+    await app.core.refresh()
+
+    // The transfer of the organization is as small as dust, but it is not from a stranger
+    const [view] = app.view.projects
+    expect(view.totals).toMatchObject({ balance: 515_000n, dust: 9_999n, received: 510_000n, transfersIn: 5_000n })
+    expect(app.view.totals.dust).toBe(9_999n)
+    expect(app.view.transactions.filter(({ dust }) => dust)).toHaveLength(1)
+    expect(app.view.addresses.find(({ address }) => address === own)).toMatchObject({ balance: 515_000n, dust: 9_999n })
+    expect(app.view.core.warning).toBeNull()
+
+    const source = { projectIds: [id], addressIds: [] }
+    const preview = await app.core.prepareSend({ ...payment, source, recipient: reserve, amount: 513_000n })
+    expect(preview.inputs.map(({ amount }) => amount).sort()).toEqual([10_000n, 5_000n, 500_000n].sort())
+    await expect(app.core.prepareSend({ ...payment, source, recipient: reserve, amount: 520_000n })).rejects.toThrow(/Insufficient funds/)
+
+    await app.treasury.updateSettings({ ...app.view.settings, dustLimit: 0n })
+    expect(app.view.projects[0].totals).toMatchObject({ balance: 524_999n, dust: 0n, received: 519_999n })
+    expect((await app.core.prepareSend({ ...payment, source, recipient: reserve, amount: 520_000n })).inputs).toHaveLength(4)
+  })
+
+  test('the filter is on in a treasury of an earlier version', () => {
+    const { settings } = parseWorkspace(serialize({ settings: { autoLockMinutes: 5, hideOnLock: true } }))
+    expect(settings).toEqual({ autoLockMinutes: 5, hideOnLock: true, dustLimit: 10_000n })
   })
 })
 
