@@ -135,13 +135,15 @@ async function create (): Promise<void> {
     // Provokes errors of the Content Security Policy on purpose
     await isolation(app, page)
 
+    // Everything is on the disk only after the exit, and Windows locks the files until then
+    await app.close()
     const phrase = words.slice(0, 4).join(' ')
     const leaked = readdirSync(profile, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
       .filter(entry => { const text = readFileSync(join(entry.parentPath, entry.name)).toString('latin1'); return text.includes(phrase) || text.includes(PASSWORD) || (entry.name !== 'report.csv' && text.includes('Donations 2027')) })
     check('no secret or label in the whole profile', leaked.length === 0, leaked.map(entry => entry.name))
   } finally {
     await app.close()
-    rmSync(profile, { recursive: true, force: true })
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 }
 
@@ -281,7 +283,7 @@ async function recover (): Promise<void> {
     check('no console errors', errors.length === 0, errors)
   } finally {
     await app.close()
-    rmSync(profile, { recursive: true, force: true })
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 }
 
