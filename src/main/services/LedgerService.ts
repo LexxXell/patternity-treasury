@@ -1,0 +1,212 @@
+import type { Branch, CoreTx, LedgerEntry, ScopeTotals, Utxo } from '../../shared/types'
+
+export interface OwnedAddress {
+  address: string
+  projectId: string | null
+  accountIndex: number
+  branch: Branch
+  index: number
+  purpose: string | null
+}
+
+export type OwnedMap = Map<string, OwnedAddress>
+
+export interface TxAnnotation {
+  note: string
+  category: string
+}
+
+type Scope = { all: true } | { projectId: string | null }
+
+const NOT_EXACT = {
+  mixed: 'Some inputs belong to other wallets, only the net change is known',
+  inputs: 'The source did not report the value of every input',
+  shared: 'Paid by several projects, the split between them is not known exactly'
+}
+
+const sum = (values: bigint[]): bigint => values.reduce((total, value) => total + value, 0n)
+
+/** Pure accounting over Core transactions, every amount is integer duffs */
+export class LedgerService {
+  entry (tx: CoreTx, owned: OwnedMap, tip: number | null, scope: Scope, annotation?: TxAnnotation): (LedgerEntry & { transferIn: bigint, transferOut: bigint }) | null {
+    const inScope = (address: string | null): boolean => {
+      const own = address != null ? owned.get(address) : undefined
+
+      return own != null && ('all' in scope || own.projectId === scope.projectId)
+    }
+    const isOwn = (address: string | null): boolean => address != null && owned.has(address)
+
+    const scopeInputs = tx.inputs.filter(input => inScope(input.address))
+    const scopeOutputs = tx.outputs.filter(output => inScope(output.address))
+
+    if (scopeInputs.length === 0 && scopeOutputs.length === 0) {
+      return null
+    }
+
+    const spent = sum(scopeInputs.map(input => input.amount ?? 0n))
+    const gained = sum(scopeOutputs.map(output => output.amount))
+    const inputsKnown = tx.inputs.every(input => input.amount != null)
+    const ownInputs = tx.inputs.filter(input => isOwn(input.address))
+    const paidByUs = ownInputs.length > 0
+    const paidOnlyByUs = paidByUs && ownInputs.length === tx.inputs.length
+    const paidOnlyByScope = scopeInputs.length > 0 && scopeInputs.length === tx.inputs.length
+
+    const base = {
+      txid: tx.txid,
+      type: tx.type,
+      height: tx.height,
+      time: tx.time,
+      confirmations: tx.height != null && tip != null && tip >= tx.height ? tip - tx.height + 1 : 0,
+      instantLocked: tx.instantLocked,
+      chainLocked: tx.chainLocked,
+      note: annotation?.note ?? '',
+      category: annotation?.category ?? '',
+      ...this.related(tx, owned, scope),
+      transferIn: 0n,
+      transferOut: 0n,
+      source: null
+    }
+
+    if (scopeInputs.length === 0) {
+      // Received by the scope: either from outside or from another project
+      if (paidByUs) {
+        return {
+          ...base,
+          direction: 'internal',
+          amount: gained,
+          transferIn: gained,
+          fee: null,
+          uncertainty: paidOnlyByUs ? null : NOT_EXACT.mixed
+        }
+      }
+
+      return {
+        ...base,
+        direction: 'incoming',
+        amount: gained,
+        fee: null,
+        uncertainty: null,
+        source: this.source(scopeOutputs.map(output => owned.get(output.address as string)?.purpose ?? null), annotation)
+      }
+    }
+
+    if (!paidOnlyByScope || !inputsKnown) {
+      const net = gained - spent
+
+      return {
+        ...base,
+        direction: 'mixed',
+        amount: net,
+        fee: null,
+        uncertainty: !inputsKnown ? NOT_EXACT.inputs : paidOnlyByUs ? NOT_EXACT.shared : NOT_EXACT.mixed
+      }
+    }
+
+    const fee = spent - sum(tx.outputs.map(output => output.amount))
+    const external = sum(tx.outputs.filter(output => !isOwn(output.address)).map(output => output.amount))
+    const transferOut = sum(tx.outputs.filter(output => isOwn(output.address) && !inScope(output.address)).map(output => output.amount))
+
+    if (external === 0n) {
+      // Outputs on the change branch are not a movement of funds
+      const moved = sum(scopeOutputs.filter(output => owned.get(output.address as string)?.branch === 0).map(output => output.amount))
+
+      return { ...base, direction: 'internal', amount: transferOut > 0n ? transferOut : moved, transferOut, fee, uncertainty: null }
+    }
+
+    return { ...base, direction: 'outgoing', amount: external, transferOut, fee, uncertainty: null }
+  }
+
+  /** Newest first, transactions without a block on top. A transaction appears once however many addresses it touches */
+  entries (txs: CoreTx[], owned: OwnedMap, tip: number | null, scope: Scope, annotations: Map<string, TxAnnotation>): Array<LedgerEntry & { transferIn: bigint, transferOut: bigint }> {
+    const unique = new Map(txs.map(tx => [tx.txid, tx]))
+
+    return [...unique.values()]
+      .map(tx => this.entry(tx, owned, tip, scope, annotations.get(tx.txid)))
+      .filter(entry => entry != null)
+      .sort((a, b) => (b.height ?? Infinity) === (a.height ?? Infinity)
+        // One block has one time, the id keeps the order the same everywhere
+        ? (b.time ?? 0) - (a.time ?? 0) || (a.txid < b.txid ? -1 : 1)
+        : (b.height ?? Infinity) - (a.height ?? Infinity))
+  }
+
+  totals (entries: Array<LedgerEntry & { transferIn: bigint, transferOut: bigint }>, utxos: Utxo[], owned: OwnedMap, scope: Scope): ScopeTotals {
+    const totals: ScopeTotals = {
+      balance: 0n, confirmed: 0n, unconfirmed: 0n, received: 0n, receivedDao: 0n, receivedDonations: 0n, sent: 0n, transfersIn: 0n, transfersOut: 0n, fees: 0n
+    }
+
+    for (const utxo of utxos) {
+      const own = owned.get(utxo.address)
+
+      if (own == null || (!('all' in scope) && own.projectId !== scope.projectId)) {
+        continue
+      }
+
+      totals.balance += utxo.amount
+
+      if (utxo.height != null) {
+        totals.confirmed += utxo.amount
+      } else {
+        totals.unconfirmed += utxo.amount
+      }
+    }
+
+    for (const entry of entries) {
+      totals.fees += entry.fee ?? 0n
+      totals.transfersIn += entry.transferIn
+      totals.transfersOut += entry.transferOut
+
+      if (entry.direction === 'incoming') {
+        totals.received += entry.amount
+
+        if (entry.source === 'dao') {
+          totals.receivedDao += entry.amount
+        } else if (entry.source === 'donation') {
+          totals.receivedDonations += entry.amount
+        }
+      } else if (entry.direction === 'outgoing') {
+        totals.sent += entry.amount
+      } else if (entry.direction === 'mixed') {
+        if (entry.amount >= 0n) {
+          totals.received += entry.amount
+        } else {
+          totals.sent -= entry.amount
+        }
+      }
+    }
+
+    return totals
+  }
+
+  private related (tx: CoreTx, owned: OwnedMap, scope: Scope): { projectIds: Array<string | null>, addresses: string[] } {
+    const touched = [...tx.inputs, ...tx.outputs]
+      .map(side => side.address != null ? owned.get(side.address) : undefined)
+      .filter(own => own != null)
+      .filter(own => 'all' in scope || own.projectId === scope.projectId)
+
+    return {
+      projectIds: [...new Set(touched.map(own => own.projectId))],
+      addresses: [...new Set(touched.map(own => own.address))]
+    }
+  }
+
+  // A category set by the user wins over the purpose of the address
+  private source (purposes: Array<string | null>, annotation?: TxAnnotation): LedgerEntry['source'] {
+    if (annotation?.category === 'DAO funding') {
+      return 'dao'
+    }
+
+    if (annotation?.category === 'Donation') {
+      return 'donation'
+    }
+
+    if (annotation?.category != null && annotation.category !== '') {
+      return 'other'
+    }
+
+    if (purposes.every(purpose => purpose === 'DAO Proposal')) {
+      return 'dao'
+    }
+
+    return purposes.every(purpose => purpose === 'Donations') ? 'donation' : 'other'
+  }
+}

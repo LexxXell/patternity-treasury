@@ -1,0 +1,153 @@
+import { randomBytes } from 'node:crypto'
+import { RESERVE_ACCOUNT } from '../../shared/constants'
+import type { AddressData, ProjectData, ProposalData, TxNoteData } from '../../shared/types'
+import type { Workspace } from '../services/WorkspaceStore'
+import type { TreasuryContext } from '../TreasuryContext'
+
+/** Projects, addresses, proposals and notes. Every change is local until the synchronization */
+export class MetadataController {
+  constructor (private readonly context: TreasuryContext) {}
+
+  createProject = async (input: Pick<ProjectData, 'name' | 'description' | 'website'>): Promise<string> => {
+    const session = this.context.requireRecovered()
+    const { workspace } = session
+    this.assertIndexesKnown(workspace)
+    this.assertUniqueName(workspace, input.name, null)
+
+    const accounts = [
+      RESERVE_ACCOUNT,
+      ...this.context.recordsOf(workspace, 'project').map(({ data }) => data.accountIndex),
+      ...Object.entries(workspace.nextIndex).filter(([, next]) => next > 0).map(([key]) => Number(key.split('/')[0]))
+    ]
+    const accountIndex = Math.max(...accounts) + 1
+
+    if (workspace.xpubs[accountIndex] == null) {
+      throw new Error('Unlock Platform signing once: more project accounts have to be prepared from the recovery phrase')
+    }
+
+    const id = this.context.recordId(workspace, `project-account:${accountIndex}`)
+    this.context.putRecord(workspace, 'project', id, { ...input, accountIndex, archived: false, createdAt: Date.now() })
+    await this.context.persist(session)
+
+    return id
+  }
+
+  updateProject = async (id: string, input: Pick<ProjectData, 'name' | 'description' | 'website' | 'archived'>): Promise<void> => {
+    const session = this.context.requireRecovered()
+    const project = this.context.record(session.workspace, 'project', id)
+
+    if (project == null) {
+      throw new Error('Project not found')
+    }
+
+    this.assertUniqueName(session.workspace, input.name, id)
+    this.context.putRecord(session.workspace, 'project', id, { ...project.data, ...input })
+    await this.context.persist(session)
+  }
+
+  createAddress = async (input: Pick<AddressData, 'projectId' | 'purpose' | 'label' | 'description'>): Promise<string> => {
+    const session = this.context.requireRecovered()
+    const { workspace } = session
+    this.assertIndexesKnown(workspace)
+
+    const accountIndex = this.accountOf(workspace, input.projectId)
+    const key = `${accountIndex}/0`
+    const highest = Math.max(-1, ...this.context.recordsOf(workspace, 'address')
+      .filter(({ data }) => data.accountIndex === accountIndex && data.branch === 0)
+      .map(({ data }) => data.index))
+    const index = Math.max(workspace.nextIndex[key] ?? 0, highest + 1)
+    const address = this.context.derive(workspace, accountIndex, 0, index)
+    const id = this.context.recordId(workspace, `address:${accountIndex}/0/${index}`)
+
+    workspace.nextIndex[key] = index + 1
+    this.context.putRecord(workspace, 'address', id, { ...input, accountIndex, branch: 0, index, address, archived: false, createdAt: Date.now() })
+    // The index is on the disk before anybody sees the address
+    await this.context.persist(session)
+
+    return id
+  }
+
+  updateAddress = async (id: string, input: Pick<AddressData, 'label' | 'purpose' | 'description' | 'archived'>): Promise<void> => {
+    const session = this.context.requireRecovered()
+    const { workspace } = session
+    const current = this.context.record(workspace, 'address', id)?.data ?? this.context.view(session).addresses.find(address => address.id === id && address.branch === 0)
+
+    if (current == null) {
+      throw new Error('Address not found')
+    }
+
+    const { projectId, accountIndex, branch, index, address, createdAt } = current
+    this.context.putRecord(workspace, 'address', id, { projectId, accountIndex, branch, index, address, createdAt, ...input })
+    await this.context.persist(session)
+  }
+
+  saveProposal = async (id: string | null, input: Omit<ProposalData, 'createdAt'>): Promise<string> => {
+    const session = this.context.requireRecovered()
+    const { workspace } = session
+    this.accountOf(workspace, input.projectId)
+
+    if (input.addressId != null && this.context.record(workspace, 'address', input.addressId)?.data.projectId !== input.projectId) {
+      throw new Error('The payout address belongs to another project')
+    }
+
+    const current = id != null ? this.context.record(workspace, 'proposal', id) : undefined
+
+    if (id != null && current == null) {
+      throw new Error('Proposal not found')
+    }
+
+    const recordId = id ?? randomBytes(32).toString('hex')
+    this.context.putRecord(workspace, 'proposal', recordId, { ...input, createdAt: current?.data.createdAt ?? Date.now() })
+    await this.context.persist(session)
+
+    return recordId
+  }
+
+  saveTxNote = async (input: TxNoteData): Promise<void> => {
+    const session = this.context.requireRecovered()
+    this.context.putRecord(session.workspace, 'txNote', this.context.recordId(session.workspace, `tx:${input.txid}`), input)
+    await this.context.persist(session)
+  }
+
+  resolveConflict = async (id: string, choice: 'local' | 'remote'): Promise<void> => {
+    const session = this.context.requireSession()
+    const { records } = session.workspace
+    const position = records.findIndex(record => record.id === id)
+
+    if (position < 0) {
+      throw new Error('Record not found')
+    }
+
+    records[position] = this.context.sync.resolve(records[position], choice, Date.now())
+    await this.context.persist(session)
+  }
+
+  // On a restored wallet an index may be used by a payment nobody described
+  private assertIndexesKnown (workspace: Workspace): void {
+    if (!workspace.createdHere && workspace.core.lastSync == null) {
+      throw new Error('Load the transaction history once before creating addresses, otherwise a used address could be issued again')
+    }
+  }
+
+  private assertUniqueName (workspace: Workspace, name: string, except: string | null): void {
+    const taken = this.context.recordsOf(workspace, 'project').some(({ id, data }) => id !== except && data.name.toLowerCase() === name.toLowerCase())
+
+    if (taken) {
+      throw new Error('A project with this name already exists')
+    }
+  }
+
+  private accountOf (workspace: Workspace, projectId: string | null): number {
+    if (projectId == null) {
+      return RESERVE_ACCOUNT
+    }
+
+    const project = this.context.record(workspace, 'project', projectId)
+
+    if (project == null) {
+      throw new Error('Project not found')
+    }
+
+    return project.data.accountIndex
+  }
+}

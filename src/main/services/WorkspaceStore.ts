@@ -1,0 +1,197 @@
+import { randomBytes } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { chmod, mkdir, open as openFile, readFile, readdir, rename, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { AssetLockStatus, CoreTx, LocalRecord, Network, ProjectIdentity, SendStatus, Settings, Utxo } from '../../shared/types'
+import { open, seal, type VaultFile } from './VaultService'
+
+export interface StoredSend {
+  id: string
+  txid: string
+  txHex: string
+  inputs: string[]
+  recipient: string
+  amount: bigint
+  fee: bigint
+  status: SendStatus
+  createdAt: number
+  error: string | null
+}
+
+export interface StoredAssetLock {
+  id: string
+  kind: 'register' | 'topUp'
+  identityIndex: number
+  fundingPath: string
+  identityId: string | null
+  /** Absent when the funding belongs to the identity of the treasury */
+  projectId?: string | null
+  amount: bigint
+  txid: string
+  txHex: string
+  inputs: string[]
+  status: AssetLockStatus
+  proof: StoredProof | null
+  error: string | null
+  createdAt: number
+}
+
+export type StoredProof =
+  { type: 'instantLock', instantLock: string, transaction: string } |
+  { type: 'chainLock', coreChainLockedHeight: number }
+
+/** What the source reported for an address at the last successful synchronization */
+export interface AddressSnapshot {
+  txCount: number
+  balance: bigint
+  utxos: string
+  txids: string[]
+}
+
+export interface Workspace {
+  version: 1
+  network: Network
+  fingerprint: string
+  /** NDK keys that read metadata, they can not sign anything */
+  metadataKey: string
+  indexKey: string
+  xpubs: string[]
+  treasuryId: string
+  /** true when the phrase was generated here, so no other installation used it */
+  createdHere: boolean
+  /** Until the recovery is complete no metadata is created, so nothing on Platform is duplicated */
+  recovery: { complete: boolean, message: string | null }
+  identity: { id: string, index: number } | null
+  contractId: string | null
+  records: LocalRecord[]
+  /** Next index per "account/branch", never goes down */
+  nextIndex: Record<string, number>
+  core: {
+    lastSync: number | null
+    lastError: string | null
+    warning: string | null
+    tip: number | null
+    addresses: Record<string, AddressSnapshot>
+    txs: CoreTx[]
+    utxos: Utxo[]
+  }
+  platform: {
+    credits: bigint | null
+    lastPull: number | null
+    lastSync: number | null
+    lastError: string | null
+    lastResult: string | null
+  }
+  sends: StoredSend[]
+  assetLocks: StoredAssetLock[]
+  /** By project id. Found again from the recovery phrase */
+  projectIdentities: Record<string, ProjectIdentity>
+  settings: Settings
+}
+
+const WORKSPACE_FILE = 'workspace.enc'
+const VAULT_FILE = 'vault.json'
+
+export function serialize (value: unknown): string {
+  return JSON.stringify(value, (_, item: unknown) => typeof item === 'bigint' ? { $bigint: item.toString() } : item)
+}
+
+export function deserialize<T> (text: string): T {
+  return JSON.parse(text, (_, item: unknown) => {
+    const encoded = (item as { $bigint?: string } | null)?.$bigint
+
+    return typeof encoded === 'string' ? BigInt(encoded) : item
+  }) as T
+}
+
+/** Write to a temporary file, flush it to the disk, then replace the target */
+export async function writeAtomic (path: string, data: string | Uint8Array): Promise<void> {
+  // A random name opened exclusively can not be a prepared symbolic link
+  const temporary = `${path}.${randomBytes(6).toString('hex')}.tmp`
+  const file = await openFile(temporary, 'wx', 0o600)
+
+  try {
+    await file.writeFile(data)
+    await file.sync()
+    await file.close()
+    await rename(temporary, path)
+  } catch (error) {
+    await file.close().catch(() => {})
+    await rm(temporary, { force: true })
+    throw error
+  }
+}
+
+/** Reads a workspace of this or an earlier version */
+export function parseWorkspace (text: string): Workspace {
+  return { ...{ projectIdentities: {} }, ...deserialize<Workspace>(text) }
+}
+
+export class WorkspaceStore {
+  private queue: Promise<void> = Promise.resolve()
+
+  constructor (readonly root: string) {}
+
+  treasuryDir (id: string): string {
+    if (!/^(mainnet|testnet)-[0-9a-f]{8}$/.test(id)) {
+      throw new Error('Unknown treasury')
+    }
+
+    return join(this.root, 'treasuries', id)
+  }
+
+  exists (id: string): boolean {
+    return existsSync(join(this.treasuryDir(id), VAULT_FILE))
+  }
+
+  async list (): Promise<string[]> {
+    const entries = await readdir(join(this.root, 'treasuries')).catch(() => [])
+
+    return entries.filter(id => /^(mainnet|testnet)-[0-9a-f]{8}$/.test(id) && this.exists(id)).sort()
+  }
+
+  async readVault (id: string): Promise<unknown> {
+    return JSON.parse(await readFile(join(this.treasuryDir(id), VAULT_FILE), 'utf8'))
+  }
+
+  async writeVault (id: string, vault: VaultFile): Promise<void> {
+    const dir = this.treasuryDir(id)
+    await mkdir(dir, { recursive: true, mode: 0o700 })
+    await chmod(dir, 0o700)
+    await writeAtomic(join(dir, VAULT_FILE), JSON.stringify(vault, null, 2))
+  }
+
+  async readKeyring (id: string): Promise<Buffer | null> {
+    return await readFile(join(this.treasuryDir(id), 'keyring.bin')).catch(() => null)
+  }
+
+  async writeKeyring (id: string, data: Uint8Array): Promise<void> {
+    await writeAtomic(join(this.treasuryDir(id), 'keyring.bin'), data)
+  }
+
+  async readWorkspace (id: string, key: Uint8Array): Promise<Workspace> {
+    const sealed = await readFile(join(this.treasuryDir(id), WORKSPACE_FILE))
+    let plaintext: Buffer
+
+    try {
+      plaintext = open(key, sealed, `workspace|1|${id}`)
+    } catch {
+      throw new Error('Local workspace is damaged. Restore the treasury from the recovery phrase or a backup')
+    }
+
+    return parseWorkspace(plaintext.toString('utf8'))
+  }
+
+  /** Writes are serialized, the state is captured at the moment of the call */
+  async writeWorkspace (id: string, key: Uint8Array, workspace: Workspace): Promise<void> {
+    const sealed = seal(key, Buffer.from(serialize(workspace), 'utf8'), `workspace|1|${id}`)
+    const path = join(this.treasuryDir(id), WORKSPACE_FILE)
+    const write = this.queue.then(async () => {
+      await mkdir(this.treasuryDir(id), { recursive: true, mode: 0o700 })
+      await writeAtomic(path, sealed)
+    })
+    this.queue = write.catch(() => {})
+
+    await write
+  }
+}

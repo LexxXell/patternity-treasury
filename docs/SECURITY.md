@@ -1,0 +1,35 @@
+# Security
+
+## Protection
+
+- **Vault**: scrypt (N=2^17, r=8, p=1), AES-256-GCM, versioned. The phrase opens only with the master password.
+- **Watch-only**: the workspace key opens names, xpubs, metadata keys and history. It can not sign payments or transitions.
+- **Unlocked Platform**: one identity key is in memory, it can not transfer credits. Payments and top ups ask for the password each time.
+- **Lock**: by button, after inactivity, on suspend and on screen lock.
+- **Renderer**: sandbox, context isolation, no Node.js, no network (`connect-src 'none'`), no navigation, windows or permissions. Files are chosen by the main process, the renderer never names a path.
+- **Payments**: inputs are compared with their previous transactions before signing. The signed bytes are saved before the broadcast, and an uncertain result repeats only these bytes.
+
+## Audit by the author, 2026-12-25
+
+This is a self-review, not an independent or professional audit.
+
+| Found | State |
+|---|---|
+| Closing during an operation could write the workspace with a wiped key | fixed, test |
+| A lost response to a registration led to a second attempt | fixed, test |
+| Failed identity lookup had to differ from "not found" | fixed, test |
+| Predictable temporary name could follow a symbolic link | fixed |
+| Wallet backup could not be restored into an empty profile | fixed, test |
+| Coins of a funding rejected by the network stayed reserved | fixed, test |
+| `npm audit`: 0 advisories in runtime packages, 8 in build tools (1 high, `tar`) | accepted, the tools are not packaged |
+
+## Limits
+
+- The phrase and passwords pass through the window while you type or read them. JavaScript strings can not be wiped reliably, so they may stay in memory or swap for a while.
+- Malware running as your user can read the screen and the keyboard. No local wallet prevents it.
+- The number and time of records, their size in steps of 64 bytes, and the identity are public. The identity was funded by a public transaction, so it can be linked to the treasury.
+- A DPNS name is public together with the identity of its project. If the reserve pays for several names, the chain shows that they are related.
+- Dashscan sees the addresses and the IP address, and can hide transactions. It can not make the wallet sign wrong amounts.
+- The master password does not protect against rollback of local files to an older copy.
+- The packages are not signed.
+- No support of hardware wallets or multisig.

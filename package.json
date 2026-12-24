@@ -1,0 +1,53 @@
+{
+  "name": "patternity-treasury",
+  "productName": "Patternity Treasury",
+  "version": "0.1.0",
+  "description": "Local desktop treasury for organizations on Dash: HD wallet, projects and encrypted metadata on Dash Platform",
+  "author": "Patternity",
+  "homepage": "https://patternity.github.io",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "build": "npm run typecheck && electron-vite build",
+    "build:linux": "npm run build && electron-builder --linux --publish never",
+    "build:win": "npm run build && electron-builder --win --publish never",
+    "test": "vitest run",
+    "test:app": "npm run build && tsx scripts/e2eApp.ts out/screenshots",
+    "contract:validate": "tsx scripts/validateContract.ts",
+    "contract:register": "tsx scripts/registerContract.ts"
+  },
+  "dependencies": {
+    "@lexxxell/named-deterministic-keys": "file:vendor/lexxxell-named-deterministic-keys-0.1.0-alpha.1.tgz",
+    "@noble/curves": "2.5.2",
+    "@noble/hashes": "2.5.1",
+    "@scure/bip32": "2.5.0",
+    "@scure/bip39": "2.5.0",
+    "dash-core-sdk": "1.1.7",
+    "dash-platform-sdk": "1.7.0",
+    "pshenmic-dpp": "2.1.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/qrcode": "1.5.6",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "5.1.1",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "electron-vite": "5.0.0",
+    "playwright-core": "1.66.1",
+    "qrcode": "1.5.4",
+    "react": "19.2.1",
+    "react-dom": "19.2.1",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "4.1.12"
+  }
+}

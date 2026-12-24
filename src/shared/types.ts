@@ -1,0 +1,332 @@
+export type Network = 'mainnet' | 'testnet'
+
+/** Branch of a BIP44 account: 0 receives payments, 1 receives change */
+export type Branch = 0 | 1
+
+export type RecordKind = 'treasury' | 'project' | 'address' | 'proposal' | 'txNote'
+
+export interface TreasuryData {
+  name: string
+  description: string
+  website: string
+  derivationScheme: number
+  ndkConfigVersion: number
+  createdAt: number
+}
+
+export interface ProjectData {
+  name: string
+  description: string
+  website: string
+  /** BIP44 account that holds every key of the project, never changes */
+  accountIndex: number
+  archived: boolean
+  createdAt: number
+}
+
+export interface AddressData {
+  /** null is the treasury reserve, BIP44 account 0 */
+  projectId: string | null
+  accountIndex: number
+  branch: Branch
+  index: number
+  address: string
+  label: string
+  purpose: string
+  description: string
+  archived: boolean
+  createdAt: number
+}
+
+export interface ProposalData {
+  projectId: string | null
+  addressId: string | null
+  name: string
+  proposalHash: string
+  url: string
+  description: string
+  archived: boolean
+  createdAt: number
+}
+
+export interface TxNoteData {
+  txid: string
+  note: string
+  category: string
+  projectId: string | null
+}
+
+export interface RecordDataMap {
+  treasury: TreasuryData
+  project: ProjectData
+  address: AddressData
+  proposal: ProposalData
+  txNote: TxNoteData
+}
+
+export type RecordData = RecordDataMap[RecordKind]
+
+export interface RemoteVersion {
+  kind: RecordKind
+  data: RecordData
+  documentId: string
+  revision: number
+}
+
+export interface LocalRecord<K extends RecordKind = RecordKind> {
+  /** 32 bytes hex, stable for the whole life of the record */
+  id: string
+  kind: K
+  data: RecordDataMap[K]
+  /** Platform document, null until the first successful synchronization */
+  documentId: string | null
+  /** Platform revision the local data is based on */
+  revision: number | null
+  dirty: boolean
+  conflict: RemoteVersion | null
+  updatedAt: number
+}
+
+export interface TxInput {
+  address: string | null
+  amount: bigint | null
+}
+
+export interface TxOutput {
+  address: string | null
+  amount: bigint
+  index: number
+}
+
+export interface CoreTx {
+  txid: string
+  type: string
+  /** null while the transaction is not in a block */
+  height: number | null
+  time: number | null
+  instantLocked: boolean
+  chainLocked: boolean
+  inputs: TxInput[]
+  outputs: TxOutput[]
+}
+
+export interface Utxo {
+  txid: string
+  vout: number
+  address: string
+  amount: bigint
+  height: number | null
+}
+
+export type Direction = 'incoming' | 'outgoing' | 'internal' | 'mixed'
+
+/** One transaction seen from the organization or from a single project */
+export interface LedgerEntry {
+  txid: string
+  type: string
+  direction: Direction
+  /** Value that crossed the border of the scope, without the fee */
+  amount: bigint
+  /** null when it can not be determined reliably */
+  fee: bigint | null
+  height: number | null
+  time: number | null
+  confirmations: number
+  instantLocked: boolean
+  chainLocked: boolean
+  projectIds: Array<string | null>
+  addresses: string[]
+  /** Reason why the amounts are not exact, null when they are */
+  uncertainty: string | null
+  source: 'dao' | 'donation' | 'other' | null
+  note: string
+  category: string
+}
+
+export interface ScopeTotals {
+  balance: bigint
+  confirmed: bigint
+  unconfirmed: bigint
+  received: bigint
+  receivedDao: bigint
+  receivedDonations: bigint
+  sent: bigint
+  transfersIn: bigint
+  transfersOut: bigint
+  fees: bigint
+}
+
+export interface AddressView extends AddressData {
+  id: string
+  path: string
+  balance: bigint
+  used: boolean
+  dirty: boolean
+  conflict: boolean
+}
+
+export type NameRequestStatus = 'registering' | 'voting' | 'lost' | 'locked'
+
+/** A name that was asked for and is not owned yet */
+export interface NameRequest {
+  label: string
+  status: NameRequestStatus
+  votes: number
+  contenders: number
+  lockVotes: number
+}
+
+/** Identity that owns the DPNS names of one project */
+export interface ProjectIdentity {
+  identityId: string
+  names: string[]
+  requests: NameRequest[]
+  credits: bigint | null
+  checkedAt: number | null
+}
+
+export interface NameCheck {
+  label: string
+  normalized: string
+  contested: boolean
+  /** Reason why the name can not be registered, null when it can */
+  problem: string | null
+  /** Identities that already take part in the vote */
+  contenders: number
+  /** DASH to convert to credits, in duffs */
+  funding: bigint
+}
+
+export interface ProjectView extends ProjectData {
+  id: string
+  totals: ScopeTotals
+  addressCount: number
+  dpns: ProjectIdentity | null
+  dirty: boolean
+  conflict: boolean
+}
+
+export interface ProposalView extends ProposalData {
+  id: string
+  dirty: boolean
+}
+
+export interface PendingView {
+  id: string
+  kind: RecordKind
+  title: string
+  action: 'create' | 'update'
+  conflict: { local: RecordData, remote: RecordData } | null
+}
+
+export interface SendView {
+  id: string
+  txid: string
+  recipient: string
+  amount: bigint
+  fee: bigint
+  status: SendStatus
+  createdAt: number
+  error: string | null
+}
+
+export type SendStatus = 'broadcasting' | 'unknown' | 'sent' | 'discarded'
+
+export type AssetLockStatus = 'signed' | 'broadcast' | 'proved' | 'done'
+
+export interface AssetLockView {
+  id: string
+  kind: 'register' | 'topUp'
+  /** null when the funding belongs to the identity of the treasury */
+  projectId: string | null
+  amount: bigint
+  txid: string
+  status: AssetLockStatus
+  error: string | null
+  createdAt: number
+}
+
+export interface Settings {
+  autoLockMinutes: number
+  /** Close the whole treasury on lock instead of keeping the watch-only view */
+  hideOnLock: boolean
+}
+
+export interface TreasuryView {
+  network: Network
+  fingerprint: string
+  treasury: TreasuryData
+  treasuryId: string
+  /** Platform signing key is in memory */
+  platformUnlocked: boolean
+  recovery: { complete: boolean, message: string | null }
+  keyringEnabled: boolean
+  keyringAvailable: boolean
+  totals: ScopeTotals
+  reserve: ScopeTotals
+  projects: ProjectView[]
+  addresses: AddressView[]
+  proposals: ProposalView[]
+  transactions: LedgerEntry[]
+  projectTransactions: Record<string, LedgerEntry[]>
+  sends: SendView[]
+  assetLocks: AssetLockView[]
+  core: { lastSync: number | null, lastError: string | null, tip: number | null, warning: string | null }
+  platform: {
+    identityId: string | null
+    identityIndex: number | null
+    contractId: string | null
+    credits: bigint | null
+    lastSync: number | null
+    lastPull: number | null
+    lastError: string | null
+    lastResult: string | null
+    initialized: boolean
+    pending: PendingView[]
+    estimatedFee: bigint
+  }
+  settings: Settings
+}
+
+export interface TreasuryListItem {
+  id: string
+  network: Network
+  createdAt: number
+  keyring: boolean
+}
+
+export interface AppState {
+  treasuries: TreasuryListItem[]
+  open: TreasuryView | null
+}
+
+export interface IdentityCandidate {
+  identityId: string
+  index: number
+  hasTreasury: boolean
+}
+
+export interface SendPreview {
+  id: string
+  recipient: string
+  amount: bigint
+  fee: bigint
+  change: bigint
+  changeAddress: string | null
+  inputs: Array<{ txid: string, vout: number, address: string, amount: bigint, project: string }>
+  mixesProjects: boolean
+  unsignedHex: string
+}
+
+export interface RecoveryDescriptor {
+  format: 'patternity-treasury-recovery'
+  version: 1
+  network: Network
+  walletFingerprint: string
+  identityId: string | null
+  identityIndex: number | null
+  contractId: string | null
+  treasuryId: string
+  derivationScheme: number
+  ndkConfigVersion: number
+}

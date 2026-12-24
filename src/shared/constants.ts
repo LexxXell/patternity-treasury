@@ -1,0 +1,28 @@
+import type { Network } from './types'
+
+export const COIN_TYPE: Record<Network, number> = { mainnet: 5, testnet: 1 }
+
+export const DERIVATION_SCHEME = 1
+export const NDK_CONFIG_VERSION = 1
+export const CONTRACT_SCHEMA_VERSION = 1
+
+/** BIP44 account of funds that belong to no project */
+export const RESERVE_ACCOUNT = 0
+
+export const PURPOSES = ['Donations', 'DAO Proposal', 'Operating Funds', 'Other'] as const
+
+export const CATEGORIES = ['Donation', 'DAO funding', 'Operating expense', 'Payroll', 'Infrastructure', 'Other'] as const
+
+export const EXPLORER_TX: Record<Network, string> = {
+  mainnet: 'https://dashscan.io/transactions/',
+  testnet: 'https://testnet.dashscan.io/transactions/'
+}
+
+/**
+ * Contracts published by Patternity. A contract is found by this registry first,
+ * then by the id stored in a recovery descriptor or typed by the user.
+ */
+export const CONTRACT_REGISTRY: Record<Network, string | null> = {
+  mainnet: null,
+  testnet: '9K8UFDaARiFn61Fn4mdy8LhJdTvqvWBMcESXJgbvLCv'
+}

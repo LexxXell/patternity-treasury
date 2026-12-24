@@ -1,0 +1,103 @@
+{
+  "treasury": {
+    "type": "object",
+    "documentsMutable": true,
+    "canBeDeleted": true,
+    "indices": [
+      {
+        "name": "ownerTreasury",
+        "properties": [
+          {
+            "$ownerId": "asc"
+          },
+          {
+            "treasuryId": "asc"
+          }
+        ],
+        "unique": true
+      }
+    ],
+    "properties": {
+      "schemaVersion": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535,
+        "position": 0
+      },
+      "treasuryId": {
+        "type": "array",
+        "byteArray": true,
+        "minItems": 32,
+        "maxItems": 32,
+        "position": 1
+      },
+      "payload": {
+        "type": "array",
+        "byteArray": true,
+        "minItems": 48,
+        "maxItems": 4096,
+        "position": 2
+      }
+    },
+    "required": [
+      "schemaVersion",
+      "treasuryId",
+      "payload",
+      "$createdAt",
+      "$updatedAt"
+    ],
+    "additionalProperties": false
+  },
+  "record": {
+    "type": "object",
+    "documentsMutable": true,
+    "canBeDeleted": true,
+    "indices": [
+      {
+        "name": "ownerTreasuryRecord",
+        "properties": [
+          {
+            "$ownerId": "asc"
+          },
+          {
+            "treasuryId": "asc"
+          },
+          {
+            "recordId": "asc"
+          }
+        ],
+        "unique": true
+      }
+    ],
+    "properties": {
+      "treasuryId": {
+        "type": "array",
+        "byteArray": true,
+        "minItems": 32,
+        "maxItems": 32,
+        "position": 0
+      },
+      "recordId": {
+        "type": "array",
+        "byteArray": true,
+        "minItems": 32,
+        "maxItems": 32,
+        "position": 1
+      },
+      "payload": {
+        "type": "array",
+        "byteArray": true,
+        "minItems": 48,
+        "maxItems": 4096,
+        "position": 2
+      }
+    },
+    "required": [
+      "treasuryId",
+      "recordId",
+      "payload",
+      "$updatedAt"
+    ],
+    "additionalProperties": false
+  }
+}

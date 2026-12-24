@@ -1,0 +1,38 @@
+appId: org.patternity.treasury
+productName: Patternity Treasury
+directories:
+  buildResources: build
+  output: dist
+afterPack: build/pruneForeignBinaries.cjs
+npmRebuild: false
+files:
+  - '!{src,tests,docs,scripts,build,vendor,dist}{,/**/*}'
+  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,electron.vite.config.ts,vitest.config.ts,README.md}'
+  # Build tools that dash-core-sdk declares as runtime dependencies
+  - '!node_modules/{protoc,typescript}{,/**/*}'
+  - '!node_modules/pshenmic-dpp/dist/binaries/*.{android,apple}.node{,/**/*}'
+extraResources:
+  - from: docs/THIRD_PARTY.md
+    to: THIRD_PARTY.md
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
+linux:
+  icon: resources/icon.png
+  target:
+    - target: AppImage
+      arch: x64
+    - target: deb
+      arch: x64
+  maintainer: Patternity
+  category: Office
+  artifactName: ${name}-${version}-${arch}.${ext}
+win:
+  icon: resources/icon.png
+  target:
+    - target: nsis
+      arch: x64
+  artifactName: ${name}-${version}-${arch}-setup.${ext}

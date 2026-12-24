@@ -1,0 +1,353 @@
+import { CONTRACT_REGISTRY, RESERVE_ACCOUNT } from '../shared/constants'
+import type { AddressData, AddressView, AppState, Branch, LocalRecord, Network, RecordData, RecordDataMap, RecordKind, TreasuryData, TreasuryView } from '../shared/types'
+import { GAP_LIMIT } from './constants'
+import { CoreService, DashscanCoreSource, type CoreSource } from './services/CoreService'
+import { ExportService } from './services/ExportService'
+import { KeyService } from './services/KeyService'
+import { LedgerService, type OwnedMap, type TxAnnotation } from './services/LedgerService'
+import { MetadataCipher, type PayloadContext } from './services/MetadataCipher'
+import { NdkService } from './services/NdkService'
+import { PlatformService, SdkPlatformSource, type PlatformSigner, type PlatformSource } from './services/PlatformService'
+import { SyncService } from './services/SyncService'
+import { TransactionService } from './services/TransactionService'
+import { VaultService, type VaultFile } from './services/VaultService'
+import { WorkspaceStore, type Workspace } from './services/WorkspaceStore'
+
+/** OS keyring, absent when the system has no secure backend */
+export interface Keyring {
+  available: () => boolean
+  encrypt: (data: string) => Buffer
+  decrypt: (data: Buffer) => string
+}
+
+export interface ContextOptions {
+  root: string
+  kdfCost?: number
+  keyring?: Keyring
+  coreSource?: (network: Network) => CoreSource
+  platformSource?: (network: Network) => PlatformSource
+  contractRegistry?: Record<Network, string | null>
+  onChange?: () => void
+}
+
+export interface Session {
+  id: string
+  vault: VaultFile
+  workspaceKey: Uint8Array
+  workspace: Workspace
+  keyringEnabled: boolean
+  /** Present only while Platform signing is unlocked. Payment keys are never kept */
+  signer: PlatformSigner | null
+}
+
+const EMPTY_TREASURY: TreasuryData = { name: 'Treasury', description: '', website: '', derivationScheme: 1, ndkConfigVersion: 1, createdAt: 0 }
+
+/** Services and the state of the open treasury, shared by the controllers */
+export class TreasuryContext {
+  readonly store: WorkspaceStore
+  readonly vault: VaultService
+  readonly keys = new KeyService()
+  readonly ndk = new NdkService()
+  readonly cipher = new MetadataCipher()
+  readonly ledger = new LedgerService()
+  readonly core = new CoreService()
+  readonly transactions = new TransactionService(this.keys)
+  readonly platform = new PlatformService()
+  readonly sync = new SyncService()
+  readonly exporter = new ExportService()
+  readonly keyring: Keyring | null
+  readonly contractRegistry: Record<Network, string | null>
+  session: Session | null = null
+
+  private readonly coreSources = new Map<Network, CoreSource>()
+  private readonly platformSources = new Map<Network, PlatformSource>()
+  private readonly lanes = new Map<string, Promise<unknown>>()
+  private running = 0
+
+  constructor (private readonly options: ContextOptions) {
+    this.store = new WorkspaceStore(options.root)
+    this.vault = new VaultService(options.kdfCost)
+    this.keyring = options.keyring ?? null
+    this.contractRegistry = options.contractRegistry ?? CONTRACT_REGISTRY
+  }
+
+  coreSource (network: Network): CoreSource {
+    return this.cached(this.coreSources, network, this.options.coreSource ?? (network => new DashscanCoreSource(network)))
+  }
+
+  platformSource (network: Network): PlatformSource {
+    return this.cached(this.platformSources, network, this.options.platformSource ?? (network => new SdkPlatformSource(network)))
+  }
+
+  requireSession (): Session {
+    if (this.session == null) {
+      throw new Error('Treasury is closed')
+    }
+
+    return this.session
+  }
+
+  /** Metadata may change only when it is known what Platform already holds */
+  requireRecovered (): Session {
+    const session = this.requireSession()
+
+    if (!session.workspace.recovery.complete) {
+      throw new Error('Finish the recovery on the Platform page before changing the treasury')
+    }
+
+    return session
+  }
+
+  async persist (session: Session): Promise<void> {
+    // The key of a closed session is wiped, nothing may be written with it
+    if (this.session !== session) {
+      throw new Error('The treasury was closed during the operation, open it and check the result')
+    }
+
+    await this.store.writeWorkspace(session.id, session.workspaceKey, session.workspace)
+    this.options.onChange?.()
+  }
+
+  /** Operations of one lane run one after another, e.g. two synchronizations */
+  async exclusive<T> (lane: string, work: () => Promise<T>): Promise<T> {
+    const previous = this.lanes.get(lane) ?? Promise.resolve()
+    const run = previous.catch(() => {}).then(work)
+    this.lanes.set(lane, run.catch(() => {}))
+    this.running++
+
+    try {
+      return await run
+    } finally {
+      this.running--
+    }
+  }
+
+  /** A payment or a synchronization is in progress */
+  get busy (): boolean {
+    return this.running > 0
+  }
+
+  /** The seed exists only for the time of the work */
+  async withSeed<T> (session: Session, password: string, work: (seed: Uint8Array) => Promise<T>): Promise<T> {
+    const { mnemonic, passphrase } = await this.vault.openSecrets(session.vault, password)
+    const seed = this.keys.mnemonicToSeed(mnemonic, passphrase)
+
+    try {
+      return await work(seed)
+    } finally {
+      seed.fill(0)
+    }
+  }
+
+  lockPlatform (): void {
+    if (this.session?.signer != null) {
+      this.session.signer.privateKey.fill(0)
+      this.session.signer = null
+    }
+  }
+
+  close (): void {
+    this.lockPlatform()
+    this.session?.workspaceKey.fill(0)
+    this.session = null
+  }
+
+  record<K extends RecordKind> (workspace: Workspace, kind: K, id: string): LocalRecord<K> | undefined {
+    return workspace.records.find(record => record.id === id && record.kind === kind) as LocalRecord<K> | undefined
+  }
+
+  recordsOf<K extends RecordKind> (workspace: Workspace, kind: K): Array<LocalRecord<K>> {
+    return workspace.records.filter(record => record.kind === kind) as Array<LocalRecord<K>>
+  }
+
+  /** Creates or updates a record and queues it for the synchronization */
+  putRecord<K extends RecordKind> (workspace: Workspace, kind: K, id: string, data: RecordDataMap[K]): void {
+    const current = this.record(workspace, kind, id)
+
+    if (current?.conflict != null) {
+      throw new Error('Resolve the conflict of this record first')
+    }
+
+    if (current != null) {
+      current.data = data
+      current.dirty = true
+      current.updatedAt = Date.now()
+      return
+    }
+
+    workspace.records.push({ id, kind, data, documentId: null, revision: null, dirty: true, conflict: null, updatedAt: Date.now() } as LocalRecord)
+  }
+
+  recordId (workspace: Workspace, name: string): string {
+    return this.cipher.recordId(Buffer.from(workspace.indexKey, 'hex'), name)
+  }
+
+  payloadContext (workspace: Workspace, recordId: string): PayloadContext {
+    if (workspace.identity == null || workspace.contractId == null) {
+      throw new Error('Platform identity or Data Contract is not set')
+    }
+
+    return {
+      network: workspace.network,
+      contractId: workspace.contractId,
+      ownerId: workspace.identity.id,
+      treasuryId: workspace.treasuryId,
+      recordId,
+      documentType: recordId === workspace.treasuryId ? 'treasury' : 'record'
+    }
+  }
+
+  derive (workspace: Workspace, account: number, branch: Branch, index: number): string {
+    const xpub = workspace.xpubs[account]
+
+    if (xpub == null) {
+      throw new Error('No public key is prepared for this account, unlock the treasury once to extend them')
+    }
+
+    return this.keys.deriveAddress(xpub, workspace.network, branch, index)
+  }
+
+  /** Every address the wallet controls inside of the scanned window */
+  owned (workspace: Workspace): OwnedMap {
+    const owned: OwnedMap = new Map()
+    const projects = new Map(this.recordsOf(workspace, 'project').map(project => [project.data.accountIndex, project.id]))
+    const purposes = new Map(this.recordsOf(workspace, 'address').map(({ data }) => [data.address, data.purpose]))
+
+    workspace.xpubs.forEach((_, accountIndex) => {
+      const active = accountIndex === RESERVE_ACCOUNT || projects.has(accountIndex) ||
+        workspace.nextIndex[`${accountIndex}/0`] != null || workspace.nextIndex[`${accountIndex}/1`] != null
+
+      if (!active) {
+        return
+      }
+
+      for (const branch of [0, 1] as Branch[]) {
+        const end = (workspace.nextIndex[`${accountIndex}/${branch}`] ?? 0) + GAP_LIMIT
+
+        for (let index = 0; index < end; index++) {
+          const address = this.derive(workspace, accountIndex, branch, index)
+          owned.set(address, { address, projectId: projects.get(accountIndex) ?? null, accountIndex, branch, index, purpose: purposes.get(address) ?? null })
+        }
+      }
+    })
+
+    return owned
+  }
+
+  async state (): Promise<AppState> {
+    const ids = await this.store.list()
+    const treasuries = await Promise.all(ids.map(async id => {
+      const vault = this.vault.parse(await this.store.readVault(id))
+
+      return { id, network: vault.network, createdAt: vault.createdAt, keyring: ((await this.store.readKeyring(id))?.length ?? 0) > 0 && this.keyring?.available() === true }
+    }))
+
+    return { treasuries, open: this.session != null ? this.view(this.session) : null }
+  }
+
+  /** The only data the renderer receives: no key, seed or xpub is included */
+  view (session: Session): TreasuryView {
+    const { workspace } = session
+    const { core, platform } = workspace
+    const owned = this.owned(workspace)
+    const annotations = new Map<string, TxAnnotation>(this.recordsOf(workspace, 'txNote').map(({ data }) => [data.txid, data]))
+    const scoped = (scope: { all: true } | { projectId: string | null }) => {
+      const entries = this.ledger.entries(core.txs, owned, core.tip, scope, annotations)
+
+      return { entries, totals: this.ledger.totals(entries, core.utxos, owned, scope) }
+    }
+    const all = scoped({ all: true })
+    const reserve = scoped({ projectId: null })
+    const addresses = this.addressViews(workspace, owned)
+    const projects = this.recordsOf(workspace, 'project').sort((a, b) => a.data.accountIndex - b.data.accountIndex).map(({ id, data, dirty, conflict }) => ({
+      ...data, id, dirty, conflict: conflict != null, ...scoped({ projectId: id }), addressCount: addresses.filter(address => address.projectId === id && address.branch === 0).length, dpns: workspace.projectIdentities[id] ?? null
+    }))
+    const pending = this.sync.pending(workspace.records)
+
+    return {
+      network: workspace.network,
+      fingerprint: workspace.fingerprint,
+      treasury: this.record(workspace, 'treasury', workspace.treasuryId)?.data ?? EMPTY_TREASURY,
+      treasuryId: workspace.treasuryId,
+      platformUnlocked: session.signer != null,
+      recovery: workspace.recovery,
+      keyringEnabled: session.keyringEnabled,
+      keyringAvailable: this.keyring?.available() === true,
+      totals: all.totals,
+      reserve: reserve.totals,
+      projects: projects.map(({ entries: _, ...project }) => project),
+      addresses,
+      proposals: this.recordsOf(workspace, 'proposal').map(({ id, data, dirty }) => ({ ...data, id, dirty })),
+      transactions: all.entries,
+      projectTransactions: Object.fromEntries([['', reserve.entries], ...projects.map(project => [project.id, project.entries])]),
+      sends: workspace.sends.map(({ id, txid, recipient, amount, fee, status, createdAt, error }) => ({ id, txid, recipient, amount, fee, status, createdAt, error })),
+      assetLocks: workspace.assetLocks.map(({ id, kind, projectId, amount, txid, status, error, createdAt }) => ({ id, kind, projectId: projectId ?? null, amount, txid, status, error, createdAt })),
+      core: { lastSync: core.lastSync, lastError: core.lastError, tip: core.tip, warning: core.warning },
+      platform: {
+        ...platform,
+        identityId: workspace.identity?.id ?? null,
+        identityIndex: workspace.identity?.index ?? null,
+        contractId: workspace.contractId,
+        initialized: this.record(workspace, 'treasury', workspace.treasuryId)?.documentId != null,
+        pending: pending.map(record => ({
+          id: record.id,
+          kind: record.kind,
+          title: this.title(record.kind, record.data),
+          action: record.documentId == null ? 'create' : 'update',
+          conflict: record.conflict != null ? { local: record.data, remote: record.conflict.data } : null
+        })),
+        estimatedFee: pending.reduce((total, record) => total + this.sync.estimateFee(record), 0n)
+      },
+      settings: workspace.settings
+    }
+  }
+
+  private addressViews (workspace: Workspace, owned: OwnedMap): AddressView[] {
+    const balances = new Map<string, bigint>()
+    workspace.core.utxos.forEach(utxo => balances.set(utxo.address, (balances.get(utxo.address) ?? 0n) + utxo.amount))
+
+    const toView = (id: string, data: AddressData, dirty: boolean, conflict: boolean): AddressView => ({
+      ...data,
+      id,
+      dirty,
+      conflict,
+      path: this.keys.addressPath(workspace.network, data.accountIndex, data.branch, data.index),
+      balance: balances.get(data.address) ?? 0n,
+      used: workspace.core.addresses[data.address] != null
+    })
+
+    const known = this.recordsOf(workspace, 'address').map(({ id, data, dirty, conflict }) => toView(id, data, dirty, conflict != null))
+    const described = new Set(known.map(({ address }) => address))
+
+    // Used on the chain, but nobody described them
+    const discovered = [...owned.values()]
+      .filter(({ address }) => workspace.core.addresses[address] != null && !described.has(address))
+      .map(({ address, projectId, accountIndex, branch, index }) => toView(this.recordId(workspace, `address:${accountIndex}/${branch}/${index}`), {
+        projectId, accountIndex, branch, index, address, label: branch === 1 ? 'Change' : 'Discovered on chain', purpose: branch === 1 ? 'Change' : 'Other', description: '', archived: false, createdAt: 0
+      }, false, false))
+
+    return [...known, ...discovered].sort((a, b) => a.accountIndex - b.accountIndex || a.branch - b.branch || a.index - b.index)
+  }
+
+  private title (kind: RecordKind, data: RecordData): string {
+    switch (kind) {
+      case 'address':
+        return (data as RecordDataMap['address']).label
+      case 'txNote':
+        return `Note for ${(data as RecordDataMap['txNote']).txid.slice(0, 12)}…`
+      default:
+        return (data as RecordDataMap['project']).name
+    }
+  }
+
+  private cached<T> (map: Map<Network, T>, network: Network, create: (network: Network) => T): T {
+    let source = map.get(network)
+
+    if (source == null) {
+      source = create(network)
+      map.set(network, source)
+    }
+
+    return source
+  }
+}

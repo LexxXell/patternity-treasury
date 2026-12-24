@@ -1,0 +1,42 @@
+# Recovery and backups
+
+## From the recovery phrase
+
+1. Start the application, choose **Restore treasury**.
+2. Enter the phrase, the BIP39 passphrase if you used one, the network and a new master password.
+   A “-” before the first word skips the BIP39 checksum. The words are still checked
+   against the word list, but a wrong order then opens another, empty wallet.
+3. On **Finish the recovery** enter the master password and press **Find on Platform**.
+
+The identity, contract, projects, addresses, proposals and notes come from
+Platform, the balances and history from the chain.
+
+What the phrase alone can not restore:
+
+- changes that were never synchronized, the application shows their number;
+- metadata, when the Data Contract is unknown to this version. Add the recovery descriptor or type the contract id;
+- metadata, when nothing was published. Funds are still found by the scan of accounts (3 empty accounts, 20 empty addresses in a row);
+- funds of an identity registration interrupted between the Core transaction and Platform. Continue it on the same computer, or from a wallet backup;
+- a vote for a contested name: registered names are found by themselves, a name still in the vote appears after **Register name → Check** in its project;
+- a forgotten BIP39 passphrase. A wrong one opens another, empty wallet without an error.
+
+A network error never counts as "nothing found": projects stay read-only until
+Platform has answered or you decide to start with empty metadata.
+
+## Backups (Settings → Backups)
+
+| File | Contains | Opens with |
+|---|---|---|
+| Wallet backup | encrypted phrase and all local data | master password of that moment |
+| Metadata backup | projects, addresses, proposals, notes | the same recovery phrase |
+| Recovery descriptor | public ids, no secrets | nothing, plain JSON |
+
+Import of a metadata backup only adds absent records.
+
+## Local files
+
+Linux: `~/.config/Patternity Treasury/data/treasuries/<network>-<fingerprint>/`
+
+- `vault.json`: encrypted phrase, passphrase and workspace key
+- `workspace.enc`: encrypted cache, xpubs, records, unfinished payments
+- `keyring.bin`: only with passwordless watch-only access
