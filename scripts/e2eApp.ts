@@ -237,6 +237,7 @@ async function recover (): Promise<void> {
     await page.locator('.entry').first().click()
     await page.waitForTimeout(300)
     await page.screenshot({ path: join(output, '20-transaction.png') })
+    check('the other side of the payment is shown', await page.locator('.facts dt').getByText(/^(To|From)$/).count() === 1)
     const selected = await page.evaluate(() => {
       getSelection()?.selectAllChildren(document.body)
 

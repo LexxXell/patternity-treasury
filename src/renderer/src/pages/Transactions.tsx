@@ -35,7 +35,7 @@ export function Transactions () {
     const time = entry.time ?? Date.now()
 
     return (direction === '' || entry.direction === direction) && (address == null || entry.addresses.includes(address.address)) && time >= start && time <= end &&
-      (needle === '' || [entryTitle(entry), entry.category, entry.txid, ...entry.addresses].some(value => value.toLowerCase().includes(needle)))
+      (needle === '' || [entryTitle(entry), entry.category, entry.txid, ...entry.addresses, ...entry.counterparties.map(({ address }) => address ?? '')].some(value => value.toLowerCase().includes(needle)))
   })
   const filtered = needle !== '' || scope !== 'all' || direction !== '' || addressId !== '' || from !== '' || to !== ''
   const clear = (): void => {
@@ -50,7 +50,7 @@ export function Transactions () {
   return (
     <>
       <div className='toolbar'>
-        <span className='with-icon'><Icon name='search' size={16} /><input aria-label='Search transactions' placeholder='Search by note, category, address or id' value={search} onChange={event => setSearch(event.target.value)} /></span>
+        <span className='with-icon'><Icon name='search' size={16} /><input aria-label='Search transactions' placeholder='Search by note, recipient, address or id' value={search} onChange={event => setSearch(event.target.value)} /></span>
         <select aria-label='Project' value={scope} onChange={event => { setScope(event.target.value); setAddressId('') }}>
           <option value='all'>All projects</option>{view.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}<option value=''>{RESERVE_NAME}</option>
         </select>

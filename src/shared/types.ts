@@ -120,6 +120,12 @@ export interface Utxo {
 
 export type Direction = 'incoming' | 'outgoing' | 'internal' | 'mixed'
 
+/** The other side of a payment. The address is null for an output without one, the amount for a sender */
+export interface Counterparty {
+  address: string | null
+  amount: bigint | null
+}
+
 /** One transaction seen from the organization or from a single project */
 export interface LedgerEntry {
   txid: string
@@ -136,6 +142,8 @@ export interface LedgerEntry {
   chainLocked: boolean
   projectIds: Array<string | null>
   addresses: string[]
+  /** Who was paid, or for an incoming payment whose coins were spent */
+  counterparties: Counterparty[]
   /** Reason why the amounts are not exact, null when they are */
   uncertainty: string | null
   /** Tiny coins from a stranger, kept out of balances and payments */

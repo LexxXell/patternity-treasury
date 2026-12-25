@@ -1,4 +1,4 @@
-import type { Branch, CoreTx, LedgerEntry, ScopeTotals, Utxo } from '../../shared/types'
+import type { Branch, CoreTx, Counterparty, LedgerEntry, ScopeTotals, Utxo } from '../../shared/types'
 
 export interface OwnedAddress {
   address: string
@@ -79,6 +79,7 @@ export class LedgerService {
       transferIn: 0n,
       transferOut: 0n,
       dust: false,
+      counterparties: this.counterparties(tx, owned),
       source: null
     }
 
@@ -196,6 +197,25 @@ export class LedgerService {
     }
 
     return totals
+  }
+
+  private counterparties (tx: CoreTx, owned: OwnedMap): Counterparty[] {
+    const own = (address: string | null): OwnedAddress | undefined => address != null ? owned.get(address) : undefined
+    const ownInputs = tx.inputs.filter(input => own(input.address) != null).length
+
+    if (ownInputs === 0) {
+      return [...new Set(tx.inputs.map(({ address }) => address).filter(address => address != null))].map(address => ({ address, amount: null }))
+    }
+
+    // Outputs of a joint transaction may be payments of somebody else
+    if (ownInputs < tx.inputs.length) {
+      return []
+    }
+
+    const external = tx.outputs.filter(output => own(output.address) == null)
+    const paid = external.length > 0 ? external : tx.outputs.filter(output => own(output.address)?.branch === 0)
+
+    return paid.map(({ address, amount }) => ({ address, amount }))
   }
 
   private related (tx: CoreTx, owned: OwnedMap, scope: Scope): { projectIds: Array<string | null>, addresses: string[] } {

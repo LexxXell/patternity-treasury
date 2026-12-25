@@ -1,8 +1,22 @@
 import { useState } from 'react'
 import { formatDash } from '../../shared/money'
-import type { LedgerEntry } from '../../shared/types'
-import { CategoryInput, Confirmations, Copy, entryTitle, Field, Modal, Money, Notice, OpenLink, Result, signedAmount } from './components'
+import type { Counterparty, LedgerEntry } from '../../shared/types'
+import { AddressChunks, CategoryInput, Confirmations, Copy, entryTitle, Field, Modal, Money, Notice, OpenLink, Result, signedAmount } from './components'
 import { call, formatTime, projectName, useAction, useTreasury } from './lib'
+
+function Side (props: { side: Counterparty, single: boolean }) {
+  const view = useTreasury()
+  const { address, amount } = props.side
+  const own = view.addresses.find(item => item.address === address)
+
+  return (
+    <div>
+      {address != null ? <><AddressChunks value={address} /> <Copy value={address} /></> : 'Dash Platform or data, without an address'}
+      {own != null && <div className='muted fine'>Your address: {own.label}, {projectName(view, own.projectId)}</div>}
+      {!props.single && amount != null && <div className='muted fine money'>{formatDash(amount)} DASH</div>}
+    </div>
+  )
+}
 
 export function TransactionModal (props: { entry: LedgerEntry, onClose: () => void }) {
   const view = useTreasury()
@@ -21,8 +35,9 @@ export function TransactionModal (props: { entry: LedgerEntry, onClose: () => vo
     <Modal title={entryTitle(entry)} name='Transaction' kind='drawer' onClose={props.onClose} onSubmit={() => { void save() }} footer={changed ? <><button type='button' className='ghost' onClick={props.onClose}>Discard</button><button className='primary' disabled={action.busy}>Save note</button></> : undefined}>
       <div className='row'><span className='amount'><Money value={signedAmount(entry)} sign={entry.direction !== 'internal'} className={entry.direction} /><small>DASH</small></span></div>
       <dl className='facts'>
+        {entry.counterparties.length > 0 && <><dt>{entry.direction === 'incoming' ? 'From' : 'To'}</dt><dd className='stack close'>{entry.counterparties.map((side, index) => <Side key={index} side={side} single={entry.counterparties.length === 1} />)}{entry.direction === 'incoming' && <span className='muted fine'>The coins came from here. A payment from an exchange or a service shows its address, not the person.</span>}</dd></>}
         <dt>Status</dt><dd className='row tight'><Confirmations entry={entry} />{entry.height != null && <span className='muted fine'>block {entry.height}</span>}</dd>
-        <dt>Date</dt><dd>{entry.time != null ? formatTime(entry.time) : 'Waiting for the network'}</dd>
+        <dt>Date</dt><dd>{entry.time != null ? formatTime(entry.time) : 'Not in a block yet'}</dd>
         <dt>Project</dt><dd>{entry.projectIds.map(id => projectName(view, id)).join(', ')}</dd>
         <dt>Network fee</dt><dd className='money'>{entry.fee != null ? `${formatDash(entry.fee)} DASH` : <span className='muted'>{entry.direction === 'incoming' ? 'Paid by the sender' : 'Not known'}</span>}</dd>
         <dt>Your addresses</dt><dd>{entry.addresses.map(address => <div key={address} className='mono wrap'>{address}</div>)}</dd>

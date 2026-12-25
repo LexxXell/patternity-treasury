@@ -270,6 +270,13 @@ describe('Accounting', () => {
     expect(transactions.map(({ direction }) => direction).sort()).toEqual(['incoming', 'incoming', 'internal', 'outgoing'])
     expect(transactions.find(({ direction }) => direction === 'outgoing')).toMatchObject({ amount: 2_000_000n, fee: external.fee, note: 'Hosting', category: 'Infrastructure', confirmations: 0 })
     expect(app.view.core.warning).toBeNull()
+
+    // Whom the money went to: without the change, and between projects the receiving address
+    const sides = (direction: string) => transactions.filter(entry => entry.direction === direction).map(({ counterparties }) => counterparties)
+    expect(sides('outgoing')).toEqual([[{ address: EXTERNAL, amount: 2_000_000n }]])
+    expect(sides('internal')).toEqual([[{ address: addressB, amount: 1_000_000n }]])
+    expect(sides('incoming').flat().every(({ address, amount }) => address !== addressA && address !== addressB && amount === null)).toBe(true)
+    expect(app.exports.report('expenses', {}).csv).toContain(EXTERNAL)
   })
 
   test('marks a joint transaction as not exact', async () => {
@@ -283,6 +290,7 @@ describe('Accounting', () => {
     const [entry] = app.view.transactions.filter(({ direction }) => direction === 'mixed')
     expect(entry).toMatchObject({ amount: -1_000_000n, fee: null })
     expect(entry.uncertainty).toMatch(/other wallets/)
+    expect(entry.counterparties).toEqual([])
   })
 
   test('keeps the last known state when the source fails, a reorganized payment disappears', async () => {

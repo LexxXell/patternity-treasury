@@ -43,11 +43,14 @@ export class ExportService {
 
   /** Related projects are named only in the report of the whole organization */
   transactions (entries: LedgerEntry[], projectName: ((id: string | null) => string) | null): string {
-    const header = ['Date', 'Transaction', 'Direction', 'Amount', 'Fee', 'Source', 'Category', 'Note', 'Confirmations', 'Addresses', 'Remark']
+    const header = ['Date', 'Transaction', 'Direction', 'Amount', 'Fee', 'Source', 'Category', 'Note', 'Confirmations', 'Addresses', 'From or to', 'Remark']
 
     return this.csv(projectName != null ? [...header, 'Projects'] : header, entries.map(entry => [
       date(entry.time), entry.txid, entry.direction, formatDash(entry.amount), entry.fee != null ? formatDash(entry.fee) : null,
-      entry.source, entry.category, entry.note, entry.confirmations, entry.addresses.join(' '), entry.dust ? 'Dust, set aside and not in the balance' : entry.uncertainty,
+      entry.source, entry.category, entry.note, entry.confirmations, entry.addresses.join(' '),
+      // Between projects the other side is not external, and a report of one project does not name the others
+      entry.direction === 'internal' ? null : entry.counterparties.map(({ address }) => address).filter(address => address != null).join(' '),
+      entry.dust ? 'Dust, set aside and not in the balance' : entry.uncertainty,
       ...(projectName != null ? [entry.projectIds.map(projectName).join('; ')] : [])
     ]))
   }
