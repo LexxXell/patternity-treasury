@@ -12,9 +12,9 @@ import { TreasuryContext } from '../src/main/TreasuryContext'
 
 // Opens the built viewer with a real link of a testnet treasury, on a computer and on a phone.
 //
-// Usage: npx tsx scripts/e2eViewer.ts <screenshots> <file with a testnet phrase>
+// Usage: npx tsx scripts/e2eViewer.ts <screenshots> <file with a testnet phrase> [address of a published viewer]
 
-const [output, mnemonicFile] = process.argv.slice(2)
+const [output, mnemonicFile, published] = process.argv.slice(2)
 const PASSWORD = 'e2e test password'
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
 const BASE = '/'
@@ -112,10 +112,10 @@ async function main (): Promise<void> {
     createReadStream(file).pipe(response)
   })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}${BASE}`
+  const address = published ?? `http://127.0.0.1:${(server.address() as AddressInfo).port}${BASE}`
   const expected = await createLink()
   console.log(`Link of ${address.length + 1 + expected.code.length} characters`)
-  const browser = await chromium.launch({ channel: 'chrome' })
+  const browser = await chromium.launch({ channel: 'chrome', args: process.env.VIEWER_IP != null ? [`--host-resolver-rules=MAP ${new URL(address).hostname} ${process.env.VIEWER_IP}`] : [] })
 
   try {
     const empty = await browser.newPage({ viewport: { width: 390, height: 844 } })
