@@ -94,7 +94,10 @@ stays valid and is still watched.
 **Receive.** Press **Receive**, choose the project and copy the address or show the QR code.
 
 **Send.** Press **Send**, enter the recipient and the amount, choose where to pay from,
-then **Review**.
+then **Review**. To move coins inside the treasury, open the list at the right end of the
+recipient field and pick a project or the reserve: its address is filled in, and created
+first when there is none. With several addresses you can choose another one below.
+Addresses for DAO proposals are not offered by default.
 
 ![Check of a payment](images/payment.png)
 

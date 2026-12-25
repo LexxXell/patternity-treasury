@@ -11,6 +11,7 @@ released as packages.
   - New projects appear in every link by themselves. The recovery phrase brings the links back.
   - The long self-contained link still works and needs no document on Platform.
 - Chats and social networks show a preview picture for links of the viewer.
+- The recipient of a payment can be picked from your projects and the reserve.
 - A project can return the change of its payments to the same address, so a published address keeps showing the real balance. Off by default, needs the master password.
 - Fixed after an audit: money of projects beyond the first 23 is found right after a recovery, texts too long for Platform are refused at once, a payment dropped by the network can be sent again, a closed link never looks open. The whole list is in `docs/SECURITY.md`.
 - The link as a picture with a QR code: save it, copy it, or give it an own design in HTML and CSS.

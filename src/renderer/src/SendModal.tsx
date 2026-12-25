@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { formatDash, parseDash } from '../../shared/money'
 import type { SendPreview } from '../../shared/types'
+import { RecipientField } from './RecipientField'
 import { AddressChunks, Badge, CategoryInput, Copy, Field, Modal, Money, Notice, ProjectGlyph, Result, SecretField } from './components'
 import { call, projectName, readAmount, RESERVE_NAME, short, shortDash, useAction, useTreasury } from './lib'
 
@@ -28,6 +29,7 @@ export function SendModal (props: { projectId: string | null, onClose: () => voi
     : sources.filter(({ id }) => projectIds.includes(id)).reduce((sum, { balance }) => sum + balance, 0n)
   const value = readAmount(amount)
   const own = view.addresses.find(({ address }) => address === recipient.trim())
+  const inside = own != null && preview != null && preview.inputs.some(({ project }) => project !== projectName(view, own.projectId))
   const validRecipient = ADDRESS[view.network].test(recipient.trim())
   const tooMuch = value != null && value > available
 
@@ -65,7 +67,7 @@ export function SendModal (props: { projectId: string | null, onClose: () => voi
       }>
         <div className='pay'>
           <span className='amount'><Money value={preview.amount} /><small>DASH</small></span>
-          <span className='muted'>to {own != null ? `your own address, ${own.label}` : 'this address'}</span>
+          <span className='muted'>to {own != null ? `${projectName(view, own.projectId)}, your own address “${own.label}”` : 'this address'}</span>
           <AddressChunks value={preview.recipient} />
         </div>
         {view.network === 'mainnet' && <Notice tone='warn'>This payment moves real DASH and can not be reversed. Compare the whole address with the source you got it from.</Notice>}
@@ -76,6 +78,7 @@ export function SendModal (props: { projectId: string | null, onClose: () => voi
           {note !== '' && <><dt>Note</dt><dd className='wrap'>{note}</dd></>}
         </dl>
         {preview.mixesProjects && <Notice tone='warn'>This payment combines coins of several projects. The change goes to {projectName(view, projectIds[0])}, and the projects become linked on the public chain.</Notice>}
+        {inside && <Notice tone='info'>A transfer inside the treasury. The total stays the same apart from the fee, but the public chain shows that these addresses are connected.</Notice>}
         {preview.changeToSource && <Notice tone='info'>The change of {shortDash(preview.change)} DASH goes back to the address that pays, as set in the project. Everyone can see which part of this payment is yours.</Notice>}
         <details>
           <summary>Coins and change</summary>
@@ -98,10 +101,7 @@ export function SendModal (props: { projectId: string | null, onClose: () => voi
     <Modal title='Send DASH' kind='wide' onClose={props.onClose} onSubmit={() => { void prepare() }} footer={
       <><button type='button' className='ghost' onClick={props.onClose}>Cancel</button><button className='primary' disabled={action.busy || !validRecipient || value == null || value === 0n || tooMuch || projectIds.length === 0}>{action.busy ? 'Preparing…' : 'Review'}</button></>
     }>
-      <Field label='Recipient address' tone={recipient !== '' && !validRecipient ? 'bad' : undefined}
-        hint={recipient === '' ? undefined : !validRecipient ? `Not a ${view.network} address yet` : own != null ? `Your own address: ${own.label}, ${projectName(view, own.projectId)}` : undefined}>
-        <input className='mono' value={recipient} autoFocus spellCheck={false} onChange={event => setRecipient(event.target.value)} />
-      </Field>
+      <RecipientField value={recipient} onChange={setRecipient} valid={validRecipient} payingIds={projectIds} />
       <Field label='Amount' tone={tooMuch ? 'bad' : undefined} hint={tooMuch ? `Only ${shortDash(available)} DASH available` : `${shortDash(available)} DASH available, the network fee is added`}>
         <span className='with-unit'><input inputMode='decimal' value={amount} placeholder='0.00' aria-invalid={tooMuch} onChange={event => setAmount(event.target.value)} /><span>DASH</span></span>
       </Field>
