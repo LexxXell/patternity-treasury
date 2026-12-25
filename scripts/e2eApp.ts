@@ -237,6 +237,13 @@ async function recover (): Promise<void> {
     await page.locator('.entry').first().click()
     await page.waitForTimeout(300)
     await page.screenshot({ path: join(output, '20-transaction.png') })
+    const selected = await page.evaluate(() => {
+      getSelection()?.selectAllChildren(document.body)
+
+      return getSelection()?.toString() ?? ''
+    })
+    check('only the details can be selected', /[0-9a-f]{64}/.test(selected) && !selected.includes('Close treasury') && !selected.includes('Total balance'), selected)
+    await page.evaluate(() => getSelection()?.removeAllRanges())
     await page.keyboard.press('Escape')
     await page.getByRole('dialog').waitFor({ state: 'detached' })
     await page.getByRole('button', { name: 'Receive', exact: true }).click()
