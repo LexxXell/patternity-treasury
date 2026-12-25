@@ -42,6 +42,6 @@ mac:
   # Ad-hoc signature: there is no Apple certificate, and Apple Silicon starts no unsigned code
   identity: '-'
   target:
+    # For the processor of the machine that builds, so each package is also started there
     - target: dmg
-      arch: [arm64, x64]
   artifactName: ${name}-${version}-mac-${arch}.${ext}
