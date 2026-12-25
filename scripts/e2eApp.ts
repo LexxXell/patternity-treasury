@@ -125,9 +125,30 @@ async function create (): Promise<void> {
     await page.getByText('Main wallet').waitFor()
     await page.waitForTimeout(250)
     await page.screenshot({ path: join(output, '05-sign-in.png') })
-    await page.locator('input[type=password]').fill(PASSWORD)
+    await page.locator('input[type=password]').fill('wrong password')
     await page.getByRole('button', { name: 'Open', exact: true }).click()
+    await page.getByText('Master password is wrong').waitFor()
+    check('the password can be typed again at once', await page.locator('.cover').count() === 0 && await page.locator('input[type=password]').evaluate(element => element === document.activeElement))
+    await page.keyboard.type(PASSWORD)
+    // The panel has to stay until the treasury is shown, without a flash of the form
+    await page.evaluate(() => {
+      const seen: string[] = []
+      Object.assign(window, { seen })
+      new MutationObserver(() => {
+        const state = document.querySelector('.cover') != null ? 'cover' : document.querySelector('.welcome') != null ? 'form' : 'treasury'
+
+        if (seen.at(-1) !== state) {
+          seen.push(state)
+        }
+      }).observe(document.body, { childList: true, subtree: true, attributes: true })
+    })
+    await page.keyboard.press('Enter')
+    await page.locator('.cover').waitFor()
+    await page.waitForTimeout(160)
+    await page.screenshot({ path: join(output, '05-opening.png') })
     await page.getByRole('navigation').waitFor()
+    const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen.filter((state, index) => index > 0 || state !== 'form'))
+    check('opening is covered until the treasury is shown', seen.join() === 'cover,treasury', seen)
     await open(page, 'Projects')
     check('projects survive closing', await page.locator('.tile').count() === 4)
 

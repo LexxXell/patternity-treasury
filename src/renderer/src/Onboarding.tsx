@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { wordlist } from '@scure/bip39/wordlists/english.js'
 import type { AppState, Network, TreasuryListItem } from '../../shared/types'
 import { Badge, Field, FormModal, isNewPassword, Menu, NewPassword, Notice, PasswordField, Result } from './components'
@@ -24,11 +24,34 @@ export function Onboarding (props: { state: AppState, onChange: () => Promise<vo
         <div>
           <div className='brand'><span className='mark' /><div><h1>Patternity Treasury</h1><p className='muted'>Funds and records of an organization, recoverable from one phrase</p></div></div>
           {mode === 'start' && <Start state={props.state} onMode={setMode} onChange={props.onChange} />}
-          {mode === 'create' && <Create onBack={back} />}
+          {mode === 'create' && <Create onBack={back} onChange={props.onChange} />}
           {mode === 'restore' && <Restore onBack={back} onRestored={props.onRestored} />}
           {mode === 'backup' && <RestoreBackup onBack={back} />}
         </div>
       </main>
+    </div>
+  )
+}
+
+/** Covers the panels while the keys are derived. Nothing under it can be clicked or typed in */
+function Covered (props: { busy: string | null, children: ReactNode }) {
+  const content = useRef<HTMLDivElement>(null)
+  const { busy } = props
+  const covered = useRef(false)
+
+  useEffect(() => {
+    // Still here after the wait, so it failed: the password is typed again
+    if (busy == null && covered.current) {
+      content.current?.querySelector<HTMLInputElement>('input[type=password]')?.select()
+    }
+
+    covered.current = busy != null
+  }, [busy])
+
+  return (
+    <div className='covered'>
+      <div ref={content} className='panels' inert={busy != null}>{props.children}</div>
+      {busy != null && <div className='cover' role='status'><Icon name='refresh' size={28} className='spin' /><strong className='ellipsis'>{busy}</strong></div>}
     </div>
   )
 }
@@ -61,12 +84,12 @@ function Start (props: { state: AppState, onMode: (mode: Mode) => void, onChange
   ]
 
   return (
-    <>
+    <Covered busy={action.busy ? `Opening ${title(selected)}…` : null}>
       {selected != null && (
-        <Step title='Open a treasury' onSubmit={() => { void action.run(async () => { await call('treasury.open', { id: selected.id, password }) }) }} footer={
+        <Step title='Open a treasury' onSubmit={() => { void action.run(async () => { await call('treasury.open', { id: selected.id, password }); await props.onChange() }) }} footer={
           <>
-            {selected.keyring && <button type='button' disabled={action.busy} onClick={() => { void action.run(async () => { await call('treasury.openWithKeyring', { id: selected.id }) }) }}>View without password</button>}
-            <button className='primary' disabled={action.busy || password === ''}>{action.busy ? 'Opening…' : 'Open'}</button>
+            {selected.keyring && <button type='button' disabled={action.busy} onClick={() => { void action.run(async () => { await call('treasury.openWithKeyring', { id: selected.id }); await props.onChange() }) }}>View without password</button>}
+            <button className='primary' disabled={action.busy || password === ''}>Open</button>
           </>
         }>
           <div className='wallets' role='radiogroup' aria-label='Treasury'>
@@ -93,7 +116,7 @@ function Start (props: { state: AppState, onMode: (mode: Mode) => void, onChange
       </div>
       {dialog?.kind === 'label' && <LabelModal treasury={dialog.treasury} onChange={props.onChange} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'remove' && <RemoveModal treasury={dialog.treasury} onChange={props.onChange} onClose={() => setDialog(null)} />}
-    </>
+    </Covered>
   )
 }
 
@@ -136,7 +159,7 @@ function NetworkField (props: { value: Network, onChange: (network: Network) => 
 const PASSWORD_TEXT = 'It protects the files on this computer and is asked before every payment. It can not be recovered, but the phrase restores everything.'
 const PASSPHRASE_HINT = 'A part of the wallet itself, not a password. Without it the phrase opens a different, empty wallet'
 
-function Create (props: { onBack: () => void }) {
+function Create (props: { onBack: () => void, onChange: () => Promise<void> }) {
   const action = useAction()
   const [step, setStep] = useState(1)
   const [size, setSize] = useState<12 | 24>(24)
@@ -160,6 +183,7 @@ function Create (props: { onBack: () => void }) {
   const finish = async (): Promise<void> => {
     await action.run(async () => {
       await call('treasury.finishCreate', { network, name, passphrase, password, answers: phrase.check.map(position => ({ position, word: answers[position] ?? '' })) })
+      await props.onChange()
     })
   }
 
@@ -193,13 +217,13 @@ function Create (props: { onBack: () => void }) {
   }
 
   return (
-    <Step title='Name it and set a password' step={[4, 4]} text={PASSWORD_TEXT} onSubmit={() => { void finish() }}
-      footer={<><button type='button' className='ghost' onClick={() => { action.clear(); setStep(3) }}>Back</button><button className='primary' disabled={action.busy || name.trim() === '' || !isNewPassword(password, repeated) || passphrase !== repeatedPassphrase}>{action.busy ? 'Creating…' : 'Create treasury'}</button></>}>
+    <Covered busy={action.busy ? 'Creating the treasury…' : null}><Step title='Name it and set a password' step={[4, 4]} text={PASSWORD_TEXT} onSubmit={() => { void finish() }}
+      footer={<><button type='button' className='ghost' onClick={() => { action.clear(); setStep(3) }}>Back</button><button className='primary' disabled={action.busy || name.trim() === '' || !isNewPassword(password, repeated) || passphrase !== repeatedPassphrase}>Create treasury</button></>}>
       <div className='grid-2'><Field label='Treasury name'><input value={name} maxLength={100} autoFocus onChange={event => setName(event.target.value)} /></Field><NetworkField value={network} onChange={setNetwork} /></div>
       <NewPassword password={password} repeated={repeated} onPassword={setPassword} onRepeated={setRepeated} />
       <details><summary>Add a BIP39 passphrase</summary><div className='grid-2'><PasswordField label='Passphrase' value={passphrase} onChange={setPassphrase} hint={PASSPHRASE_HINT} /><PasswordField label='Repeat the passphrase' value={repeatedPassphrase} onChange={setRepeatedPassphrase} tone='bad' hint={passphrase !== repeatedPassphrase ? 'The passphrases are different' : undefined} /></div></details>
       <Result action={action} />
-    </Step>
+    </Step></Covered>
   )
 }
 
@@ -230,10 +254,13 @@ function Restore (props: { onBack: () => void, onRestored: Restored }) {
   const [passphrase, setPassphrase] = useState('')
   const [password, setPassword] = useState('')
   const [repeated, setRepeated] = useState('')
+  // Stays on after a success, until the treasury replaces this screen
+  const [restoring, setRestoring] = useState(false)
   const [descriptor, setDescriptor] = useState<string | null>(null)
   const phrase = inspectPhrase(mnemonic)
 
   const submit = async (): Promise<void> => {
+    setRestoring(true)
     const restored = await action.run(async () => {
       await call('treasury.restore', { network, mnemonic, passphrase, password, useDescriptor: descriptor != null })
       setMnemonic('')
@@ -241,11 +268,13 @@ function Restore (props: { onBack: () => void, onRestored: Restored }) {
 
     if (restored) {
       await props.onRestored(password)
+    } else {
+      setRestoring(false)
     }
   }
 
   return (
-    <Step title='Restore from a phrase' onSubmit={() => { void submit() }} footer={<><button type='button' className='ghost' onClick={props.onBack}>Back</button><button className='primary' disabled={action.busy || !phrase.ready || !isNewPassword(password, repeated)}>{action.busy ? 'Restoring…' : 'Restore'}</button></>}>
+    <Covered busy={restoring ? 'Restoring the treasury…' : null}><Step title='Restore from a phrase' onSubmit={() => { void submit() }} footer={<><button type='button' className='ghost' onClick={props.onBack}>Back</button><button className='primary' disabled={action.busy || !phrase.ready || !isNewPassword(password, repeated)}>Restore</button></>}>
       <Field label='Recovery phrase' hint={phrase.hint} tone={phrase.tone}>
         <textarea className='concealed' rows={3} autoComplete='off' spellCheck={false} value={mnemonic} autoFocus onChange={event => setMnemonic(event.target.value)} />
       </Field>
@@ -264,7 +293,7 @@ function Restore (props: { onBack: () => void, onRestored: Restored }) {
         </div>
       </details>
       <Result action={action} />
-    </Step>
+    </Step></Covered>
   )
 }
 
