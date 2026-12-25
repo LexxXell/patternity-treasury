@@ -2,6 +2,7 @@ import { createReadStream, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { extname, join, resolve } from 'node:path'
+import { VIEWER_URL } from '../src/shared/constants'
 import { chromium, type Page } from 'playwright-core'
 
 // Opens the built viewer with every kind of link of a testnet treasury, on a computer and on a phone.
@@ -101,6 +102,15 @@ async function main (): Promise<void> {
     const empty = await browser.newPage({ viewport: { width: 390, height: 844 } })
     empty.setDefaultTimeout(10_000)
     await empty.goto(address)
+    const preview = await empty.locator('meta[property="og:image"]').getAttribute('content') ?? ''
+    const size = await empty.evaluate(async source => {
+      const image = new Image()
+      image.src = source
+      await image.decode()
+
+      return `${image.naturalWidth}x${image.naturalHeight}`
+    }, `.${new URL(preview).pathname}`)
+    check('chats get a preview picture', preview.startsWith(VIEWER_URL) && size === '1200x630', { preview, size })
     await empty.getByLabel('Link').fill(links.privateUrl.slice(0, -4))
     await empty.getByRole('button', { name: 'Open' }).click()
     await empty.getByText('not a complete view link').waitFor()

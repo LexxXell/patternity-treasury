@@ -14,6 +14,10 @@ access documents are in Dash Platform.
 Everything is base64url without padding. A self-contained link never has a `/`, so the
 forms can not be mixed up, and links made before the short ones still work.
 
+Chats show the same preview for every link (`src/viewer/preview.svg`, drawn by
+`scripts/renderPreview.ts`). It can not hold the QR code of the link: the part after `#`
+never reaches the server that a preview is made from.
+
 ## Why no document is ever updated
 
 An access document holds only what never changes: the contract and the id of the treasury
