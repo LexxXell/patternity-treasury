@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { formatCredits, formatDash, parseDash } from '../../../shared/money'
 import type { RecordData } from '../../../shared/types'
-import { Badge, Card, Copy, Field, FormModal, Notice, PasswordField, PasswordModal, ProjectSelect, Result } from '../components'
-import { ago, call, formatTime, plural, projectName, short, useAction, useTreasury } from '../lib'
+import { Badge, Card, Copy, Field, FormModal, Notice, PasswordModal, ProjectSelect, Result, SecretField } from '../components'
+import { ago, call, formatTime, plural, projectName, readAmount, short, useAction, useTreasury } from '../lib'
 
 type Dialog = 'register' | 'topUp' | 'find' | 'contract' | 'registerContract' | 'synchronize' | null
 
@@ -132,7 +132,7 @@ function PublishModal (props: { count: number, onClose: () => void }) {
         <dt>Credits now</dt><dd className='money'>{platform.credits != null ? `${formatCredits(platform.credits).slice(0, -5)} DASH` : 'Not loaded'}</dd>
       </dl>
       {view.network === 'mainnet' && <Notice tone='warn'>This spends real credits.</Notice>}
-      {platformUnlocked ? <p className='muted fine'>Publishing is unlocked on this computer until you lock it.</p> : <PasswordField value={password} onChange={setPassword} autoFocus hint='Unlocks publishing until you lock it or leave the computer. Payments ask for the password every time' />}
+      {platformUnlocked ? <p className='muted fine'>Publishing is unlocked on this computer until you lock it.</p> : <SecretField value={password} onChange={setPassword} autoFocus hint='Unlocks publishing until you lock it or leave the computer. Payments are confirmed every time' />}
     </FormModal>
   )
 }
@@ -163,7 +163,7 @@ function FundingModal (props: { kind: 'register' | 'topUp', onClose: () => void 
       {view.network === 'mainnet' && <Notice tone='warn'>Mainnet: this spends real DASH.</Notice>}
       <ProjectSelect label='Pay from' balances value={projectId} onChange={setProjectId} />
       <Field label='Amount, DASH'><input inputMode='decimal' value={amount} onChange={event => setAmount(event.target.value)} /></Field>
-      <PasswordField value={password} onChange={setPassword} />
+      <SecretField value={password} onChange={setPassword} spend={readAmount(amount) ?? 0n} />
     </FormModal>
   )
 }
@@ -185,7 +185,7 @@ function RegisterContractModal (props: { onClose: () => void }) {
 
   return (
     <FormModal title='Register the Data Contract' submit='Register' danger onClose={props.onClose} onSubmit={async () => { await call('platform.registerContract', { confirmation }) }}>
-      <Notice tone='warn'>One contract serves every organization, so it has to be registered only once per network. It costs about 0.161 DASH in credits and can not be deleted. {view.platformUnlocked ? '' : 'Unlock Platform signing first.'}</Notice>
+      <Notice tone='warn'>One contract serves every organization, so it has to be registered only once per network. It costs about 0.161 DASH in credits and can not be deleted. {view.platformUnlocked ? '' : 'Unlock publishing first.'}</Notice>
       <Field label={`Type “${view.network}” to confirm`}><input autoFocus value={confirmation} onChange={event => setConfirmation(event.target.value)} /></Field>
     </FormModal>
   )

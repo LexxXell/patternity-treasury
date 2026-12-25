@@ -17,7 +17,10 @@ export interface ReportScope {
 
 type Funding = { password: string, amount: bigint, source: CoinSource }
 
-/** Everything the renderer can ask for. A path or a key never crosses this border */
+/**
+ * Everything the renderer can ask for. A path or a key never crosses this border.
+ * Where an open treasury asks for a password, a PIN of four digits is accepted too.
+ */
 export interface Api {
   'state.get': (input: null) => AppState
   'app.openLink': (input: { kind: 'transaction' | 'website', value: string }) => void
@@ -34,6 +37,9 @@ export interface Api {
   'treasury.lock': (input: null) => void
   'treasury.close': (input: null) => void
   'treasury.changePassword': (input: { current: string, next: string }) => void
+  /** Needs the master password: a stolen PIN must not raise its own limit */
+  'treasury.setPin': (input: { password: string, pin: string, limit: bigint | null }) => void
+  'treasury.removePin': (input: null) => void
   'treasury.setKeyring': (input: { enabled: boolean }) => void
   'treasury.updateSettings': (input: Settings) => void
   'treasury.update': (input: Pick<TreasuryData, 'name' | 'description' | 'website'>) => void

@@ -135,7 +135,7 @@ export function App () {
           </div>
           <div className='side-foot'>
             <SyncStatus onOpen={() => go('Platform')} />
-            {view.platformUnlocked && <div className='menu'><button onClick={() => { void call('treasury.lock', null).then(reload) }}><Icon name='lock' />Lock publishing</button></div>}
+            {(view.platformUnlocked || view.pin.ready) && <div className='menu'><button onClick={() => { void call('treasury.lock', null).then(reload) }}><Icon name='lock' />Lock</button></div>}
             <div className='menu'><button onClick={() => { void call('treasury.close', null).then(reload) }}><Icon name='exit' />Close treasury</button></div>
           </div>
         </nav>

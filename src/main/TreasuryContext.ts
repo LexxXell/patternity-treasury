@@ -1,5 +1,5 @@
-import { CONTRACT_REGISTRY, RESERVE_ACCOUNT } from '../shared/constants'
-import type { AddressData, AddressView, AppState, Branch, LocalRecord, Network, RecordData, RecordDataMap, RecordKind, TreasuryData, TreasuryView } from '../shared/types'
+import { CONTRACT_REGISTRY, PIN_ATTEMPTS, RESERVE_ACCOUNT } from '../shared/constants'
+import type { AddressData, AddressView, AppState, Branch, LocalRecord, Network, PinView, RecordData, RecordDataMap, RecordKind, TreasuryData, TreasuryView } from '../shared/types'
 import { GAP_LIMIT } from './constants'
 import { CoreService, DashscanCoreSource, type CoreSource } from './services/CoreService'
 import { ExportService } from './services/ExportService'
@@ -10,7 +10,7 @@ import { NdkService } from './services/NdkService'
 import { PlatformService, SdkPlatformSource, type PlatformSigner, type PlatformSource } from './services/PlatformService'
 import { SyncService } from './services/SyncService'
 import { TransactionService } from './services/TransactionService'
-import { VaultService, type VaultFile } from './services/VaultService'
+import { isPin, VaultService, type VaultFile } from './services/VaultService'
 import { WorkspaceStore, type Workspace } from './services/WorkspaceStore'
 
 /** OS keyring, absent when the system has no secure backend */
@@ -36,8 +36,16 @@ export interface Session {
   workspaceKey: Uint8Array
   workspace: Workspace
   keyringEnabled: boolean
-  /** Present only while Platform signing is unlocked. Payment keys are never kept */
+  /** Present only while Platform signing is unlocked */
   signer: PlatformSigner | null
+  /** Present only with a PIN, after the master password was typed and until the lock */
+  quick: QuickAccess | null
+}
+
+export interface QuickAccess {
+  seed: Uint8Array
+  failures: number
+  spent: bigint
 }
 
 const EMPTY_TREASURY: TreasuryData = { name: 'Treasury', description: '', website: '', derivationScheme: 1, ndkConfigVersion: 1, createdAt: 0 }
@@ -127,16 +135,85 @@ export class TreasuryContext {
     return this.running > 0
   }
 
-  /** The seed exists only for the time of the work */
-  async withSeed<T> (session: Session, password: string, work: (seed: Uint8Array) => Promise<T>): Promise<T> {
-    const { mnemonic, passphrase } = await this.vault.openSecrets(session.vault, password)
-    const seed = this.keys.mnemonicToSeed(mnemonic, passphrase)
+  /**
+   * The only way to the seed: the master password, or the PIN of this session.
+   * `spend` is what the work takes from the wallet, it counts against the limit of the PIN.
+   */
+  async withSeed<T> (session: Session, secret: string, work: (seed: Uint8Array) => Promise<T>, spend: bigint = 0n): Promise<T> {
+    const byPin = isPin(secret)
+    const seed = byPin ? this.seedByPin(session, secret, spend) : await this.seedByPassword(session, secret)
+    const { quick } = session
 
     try {
       return await work(seed)
+    } catch (error) {
+      // Nothing was signed, so nothing is taken from the limit
+      if (byPin && quick != null) {
+        quick.spent -= spend
+      }
+
+      throw error
     } finally {
       seed.fill(0)
     }
+  }
+
+  /** Checks the master password. With a PIN set, the PIN works from now on with a fresh limit */
+  async seedByPassword (session: Session, password: string): Promise<Uint8Array> {
+    const { mnemonic, passphrase } = await this.vault.openSecrets(session.vault, password)
+    const seed = this.keys.mnemonicToSeed(mnemonic, passphrase)
+
+    // The treasury could be closed in the meantime, nothing would wipe the seed then
+    if (session.workspace.pin != null && this.session === session) {
+      this.forgetSeed()
+      session.quick = { seed: Uint8Array.from(seed), failures: 0, spent: 0n }
+    }
+
+    return seed
+  }
+
+  private seedByPin (session: Session, pin: string, spend: bigint): Uint8Array {
+    const { quick, workspace } = session
+
+    if (workspace.pin == null || quick == null) {
+      throw new Error('Enter the master password, the PIN works only after it')
+    }
+
+    if (!this.vault.matchesPin(pin, workspace.pin)) {
+      quick.failures++
+      const left = PIN_ATTEMPTS - quick.failures
+
+      if (left <= 0) {
+        this.forgetSeed()
+        this.options.onChange?.()
+        throw new Error('The PIN was wrong too many times. Enter the master password')
+      }
+
+      throw new Error(`The PIN is wrong, ${left} ${left === 1 ? 'attempt' : 'attempts'} left`)
+    }
+
+    quick.failures = 0
+
+    if (workspace.pin.limit != null && quick.spent + spend > workspace.pin.limit) {
+      throw new Error('This is above the limit of the PIN. Enter the master password')
+    }
+
+    quick.spent += spend
+
+    return Uint8Array.from(quick.seed)
+  }
+
+  forgetSeed (): void {
+    if (this.session?.quick != null) {
+      this.session.quick.seed.fill(0)
+      this.session.quick = null
+    }
+  }
+
+  /** Nothing can be signed without the master password after this */
+  lock (): void {
+    this.lockPlatform()
+    this.forgetSeed()
   }
 
   lockPlatform (): void {
@@ -147,7 +224,7 @@ export class TreasuryContext {
   }
 
   close (): void {
-    this.lockPlatform()
+    this.lock()
     this.session?.workspaceKey.fill(0)
     this.session = null
   }
@@ -277,6 +354,7 @@ export class TreasuryContext {
       treasury: this.record(workspace, 'treasury', workspace.treasuryId)?.data ?? EMPTY_TREASURY,
       treasuryId: workspace.treasuryId,
       platformUnlocked: session.signer != null,
+      pin: this.pinView(session),
       recovery: workspace.recovery,
       keyringEnabled: session.keyringEnabled,
       keyringAvailable: this.keyring?.available() === true,
@@ -307,6 +385,12 @@ export class TreasuryContext {
       },
       settings: workspace.settings
     }
+  }
+
+  private pinView ({ workspace: { pin }, quick }: Session): PinView {
+    const limit = pin?.limit ?? null
+
+    return { enabled: pin != null, ready: pin != null && quick != null, limit, left: limit != null ? limit - (quick?.spent ?? 0n) : null }
   }
 
   private addressViews (workspace: Workspace, owned: OwnedMap): AddressView[] {

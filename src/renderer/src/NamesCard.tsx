@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { isContested, isValidLabel } from '../../shared/dpns'
 import { formatCredits, formatDash } from '../../shared/money'
 import type { NameCheck, NameRequest, ProjectView } from '../../shared/types'
-import { Badge, Copy, Empty, Field, Modal, Notice, PasswordField, ProjectSelect, Result, type Tone } from './components'
+import { Badge, Copy, Empty, Field, Modal, Notice, ProjectSelect, Result, SecretField, type Tone } from './components'
 import { Icon } from './icons'
 import { ago, call, plural, short, useAction, useTreasury } from './lib'
 
@@ -109,7 +109,7 @@ function RegisterNameModal (props: { project: ProjectView, label: string, onClos
           <dl className='facts'><dt>To pay</dt><dd>{check.funding > 0n ? <><strong className='money'>{formatDash(check.funding)} DASH</strong><div className='muted fine'>Plus the network fee. What is left stays as credits of the project</div></> : 'Nothing, the credits of the project are enough'}</dd></dl>
           {check.funding > 0n && <ProjectSelect label='Pay from' balances value={payFrom} onChange={setPayFrom} />}
           <Notice tone={view.network === 'mainnet' ? 'warn' : 'info'}>{view.network === 'mainnet' && 'This spends real DASH. '}The name, the identity and the coins that paid for it are public forever.</Notice>
-          <PasswordField value={password} onChange={setPassword} />
+          <SecretField value={password} onChange={setPassword} spend={check.funding} />
         </>
       )}
       <Result action={action} />

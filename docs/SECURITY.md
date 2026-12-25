@@ -4,7 +4,8 @@
 
 - **Vault**: scrypt (N=2^17, r=8, p=1), AES-256-GCM, versioned. The phrase opens only with the master password.
 - **Watch-only**: the workspace key opens names, xpubs, metadata keys and history. It can not sign payments or transitions.
-- **Unlocked Platform**: one identity key is in memory, it can not transfer credits. Payments and top ups ask for the password each time.
+- **Unlocked Platform**: one identity key is in memory, it can not transfer credits. Payments and top ups are confirmed each time, with the master password or the PIN.
+- **PIN**, off by default: 4 digits instead of the master password. After the master password was typed, the seed stays in the memory of the main process until the lock, suspend, screen lock, inactivity or 3 wrong attempts. The PIN spends up to a limit (1 DASH, adjustable; none on testnet), and only the master password sets the PIN and its limit. The hash is inside of the encrypted workspace. The PIN stops a person at an open computer. It does not stop malware, which could read the seed from the memory for the whole session and not only during a payment.
 - **Local files** are readable only by the user: mode 0600 on Linux and macOS, the access rules of the user profile on Windows.
 - **Sign-in screen**: `local.json` keeps the time of the last opening and, only if you set it, a name of the treasury. It is not encrypted, because it is shown before the password.
 - **Removal** deletes the local files of a closed treasury after its code is typed. The disk may keep traces of the encrypted files.

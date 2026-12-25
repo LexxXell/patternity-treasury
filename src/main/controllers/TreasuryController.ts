@@ -3,7 +3,7 @@ import { readFile, stat } from 'node:fs/promises'
 import type { Network, RecoveryDescriptor, Settings, TreasuryData } from '../../shared/types'
 import { DEFAULT_DUST_LIMIT, DERIVATION_SCHEME, NDK_CONFIG_VERSION } from '../../shared/constants'
 import { XPUB_POOL } from '../constants'
-import { open, seal, type VaultFile, type VaultSecrets } from '../services/VaultService'
+import { isPin, open, seal, type VaultFile, type VaultSecrets } from '../services/VaultService'
 import { deserialize, parseWorkspace, serialize, writeAtomic, type Workspace } from '../services/WorkspaceStore'
 import type { Session, TreasuryContext } from '../TreasuryContext'
 
@@ -88,6 +88,7 @@ export class TreasuryController {
     const workspaceKey = await this.context.vault.openWorkspaceKey(vault, password)
 
     await this.start(id, vault, workspaceKey)
+    await this.enablePin(password)
   }
 
   openWithKeyring = async (id: string): Promise<void> => {
@@ -127,7 +128,7 @@ export class TreasuryController {
     if (this.context.session?.workspace.settings.hideOnLock === true) {
       this.context.close()
     } else {
-      this.context.lockPlatform()
+      this.context.lock()
     }
   }
 
@@ -142,6 +143,25 @@ export class TreasuryController {
 
     await this.context.store.writeVault(session.id, vault)
     session.vault = vault
+  }
+
+  setPin = async (password: string, pin: string, limit: bigint | null): Promise<void> => {
+    const session = this.context.requireSession()
+    const record = this.context.vault.createPin(pin, limit)
+
+    // Before the change: a wrong password leaves everything as it was
+    await this.context.vault.openSecrets(session.vault, password)
+    session.workspace.pin = record
+    await this.enablePin(password)
+    await this.context.persist(session)
+  }
+
+  /** Only makes the access stricter, so it needs no password */
+  removePin = async (): Promise<void> => {
+    const session = this.context.requireSession()
+    session.workspace.pin = null
+    this.context.forgetSeed()
+    await this.context.persist(session)
   }
 
   setKeyring = async (enabled: boolean): Promise<void> => {
@@ -223,7 +243,7 @@ export class TreasuryController {
     this.context.close()
     await this.context.store.writeWorkspace(id, workspaceKey, workspace)
     await this.context.store.writeVault(id, vault)
-    this.context.session = { id, vault, workspaceKey, workspace, keyringEnabled: false, signer: null }
+    this.context.session = { id, vault, workspaceKey, workspace, keyringEnabled: false, signer: null, quick: null }
     await this.rememberOpening(id)
   }
 
@@ -231,6 +251,7 @@ export class TreasuryController {
   exportMetadataBackup = async (path: string, password: string): Promise<void> => {
     const session = this.context.requireSession()
     const { network, fingerprint, records, nextIndex } = session.workspace
+    this.assertMasterPassword(password)
 
     await this.context.withSeed(session, password, async seed => {
       const key = this.context.ndk.deriveKey(seed, 'backup-encryption', network)
@@ -244,6 +265,7 @@ export class TreasuryController {
   importMetadataBackup = async (path: string, password: string): Promise<{ added: number, skipped: number }> => {
     const session = this.context.requireRecovered()
     const { workspace } = session
+    this.assertMasterPassword(password)
     const backup = JSON.parse(await this.readFile(path)) as { format: string, version: number, network: Network, fingerprint: string, data: string }
 
     if (backup?.format !== 'patternity-treasury-metadata-backup' || backup.version !== 1 || typeof backup.data !== 'string') {
@@ -345,7 +367,8 @@ export class TreasuryController {
         sends: [],
         assetLocks: [],
         projectIdentities: {},
-        settings: { autoLockMinutes: 10, hideOnLock: false, dustLimit: DEFAULT_DUST_LIMIT }
+        settings: { autoLockMinutes: 10, hideOnLock: false, dustLimit: DEFAULT_DUST_LIMIT },
+        pin: null
       }
 
       const workspaceKey = Uint8Array.from(randomBytes(32))
@@ -356,7 +379,7 @@ export class TreasuryController {
       await store.writeVault(id, vault)
 
       this.context.close()
-      this.context.session = { id, vault, workspaceKey, workspace, keyringEnabled: false, signer: null }
+      this.context.session = { id, vault, workspaceKey, workspace, keyringEnabled: false, signer: null, quick: null }
       await this.rememberOpening(id)
 
       return this.context.session
@@ -370,8 +393,23 @@ export class TreasuryController {
     const stored = await this.context.store.readKeyring(id)
 
     this.context.close()
-    this.context.session = { id, vault, workspaceKey, workspace, keyringEnabled: stored != null && stored.length > 0, signer: null }
+    this.context.session = { id, vault, workspaceKey, workspace, keyringEnabled: stored != null && stored.length > 0, signer: null, quick: null }
     await this.rememberOpening(id)
+  }
+
+  private assertMasterPassword (password: string): void {
+    if (isPin(password)) {
+      throw new Error('A backup needs the master password, not the PIN')
+    }
+  }
+
+  /** The master password was just typed, so the PIN takes over from here */
+  private async enablePin (password: string): Promise<void> {
+    const session = this.context.requireSession()
+
+    if (session.workspace.pin != null) {
+      (await this.context.seedByPassword(session, password)).fill(0)
+    }
   }
 
   private assertExists (id: string): void {

@@ -267,6 +267,16 @@ export interface Settings {
   dustLimit: bigint
 }
 
+export interface PinView {
+  enabled: boolean
+  /** The master password was typed in this session, so the PIN works */
+  ready: boolean
+  /** Duffs the PIN may spend between two entries of the master password, null is no limit */
+  limit: bigint | null
+  /** What is left of the limit, null is no limit */
+  left: bigint | null
+}
+
 export interface TreasuryView {
   network: Network
   fingerprint: string
@@ -274,6 +284,7 @@ export interface TreasuryView {
   treasuryId: string
   /** Platform signing key is in memory */
   platformUnlocked: boolean
+  pin: PinView
   recovery: { complete: boolean, message: string | null }
   keyringEnabled: boolean
   keyringAvailable: boolean

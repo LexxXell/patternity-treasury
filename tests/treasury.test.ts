@@ -321,6 +321,83 @@ describe('Accounting', () => {
   })
 })
 
+describe('PIN', () => {
+  const PIN = '2580'
+  const spend = async (app: Awaited<ReturnType<typeof freshApp>>['app'], secret: string, amount = 1_000_000n) =>
+    await app.core.confirmSend((await app.core.prepareSend({ ...payment, amount })).id, secret)
+
+  // Change is not spendable until it is confirmed, so every payment gets a coin of its own
+  const fundCoins = async (app: Awaited<ReturnType<typeof freshApp>>['app'], chain: FakeChain) => {
+    for (let coin = 0; coin < 4; coin++) {
+      await fundReserve(app, chain)
+    }
+  }
+
+  test('replaces the master password until the lock', async () => {
+    const { app, chain } = await freshApp()
+    await fundCoins(app, chain)
+    await expect(spend(app, PIN)).rejects.toThrow(/Enter the master password/)
+    await expect(app.treasury.setPin('wrong password', PIN, null)).rejects.toThrow(/Master password is wrong/)
+    expect(app.view.pin.enabled).toBe(false)
+    await expect(app.treasury.setPin(PASSWORD, '1234', null)).rejects.toThrow(/guessed first/)
+    await expect(app.treasury.setPin(PASSWORD, '25a0', null)).rejects.toThrow(/4 digits/)
+    await app.treasury.setPin(PASSWORD, PIN, null)
+    expect(await spend(app, PIN)).toBe('sent')
+    const { seed } = app.context.requireSession().quick!
+    app.treasury.lock()
+    expect(seed.every(byte => byte === 0)).toBe(true)
+    expect(app.view.pin).toMatchObject({ enabled: true, ready: false })
+    await expect(spend(app, PIN)).rejects.toThrow(/Enter the master password/)
+    expect(await spend(app, PASSWORD)).toBe('sent')
+    expect(await spend(app, PIN)).toBe('sent')
+  })
+
+  test('works after opening with the master password and never opens the treasury', async () => {
+    const { app, chain } = await freshApp()
+    await fundCoins(app, chain)
+    await app.treasury.setPin(PASSWORD, PIN, null)
+    const { id } = app.context.requireSession()
+    app.treasury.close()
+    await expect(app.treasury.open(id, PIN)).rejects.toThrow(/Master password is wrong/)
+    await app.treasury.open(id, PASSWORD)
+    expect(app.view.pin.ready).toBe(true)
+    expect(await spend(app, PIN)).toBe('sent')
+  })
+
+  test('stops after three wrong attempts, also parallel ones', async () => {
+    const { app, chain } = await freshApp()
+    await fundCoins(app, chain)
+    await app.treasury.setPin(PASSWORD, PIN, null)
+    const results = await Promise.allSettled(['1111', '2222', '3333', PIN].map(async pin => await app.context.withSeed(app.context.requireSession(), pin, async () => {})))
+    expect(results.map(({ status }) => status)).toEqual(Array(4).fill('rejected'))
+    expect(app.view.pin.ready).toBe(false)
+  })
+
+  test('spends up to its limit, the master password starts it again', async () => {
+    const { app, chain } = await freshApp()
+    await fundCoins(app, chain)
+    await app.treasury.setPin(PASSWORD, PIN, 3_000_000n)
+    expect(await spend(app, PIN, 2_000_000n)).toBe('sent')
+    expect(app.view.pin.left).toBeLessThan(1_000_000n)
+    await expect(spend(app, PIN)).rejects.toThrow(/above the limit/)
+    await expect(app.context.withSeed(app.context.requireSession(), PIN, async () => { throw new Error('failed') }, 1000n)).rejects.toThrow('failed')
+    const { left } = app.view.pin
+    expect(await spend(app, PASSWORD, 4_000_000n)).toBe('sent')
+    expect(app.view.pin.left).toBe(3_000_000n)
+    expect(left).toBeGreaterThan(900_000n)
+  })
+
+  test('does not open backups, and can be turned off', async () => {
+    const { app } = await freshApp()
+    await app.treasury.setPin(PASSWORD, PIN, null)
+    await expect(app.treasury.exportMetadataBackup(join(tmpdir(), 'never-written'), PIN)).rejects.toThrow(/not the PIN/)
+    await expect(app.treasury.changePassword(PIN, 'another password')).rejects.toThrow(/Master password is wrong/)
+    await app.treasury.removePin()
+    expect(app.view.pin).toMatchObject({ enabled: false, ready: false })
+    expect(app.context.requireSession().quick).toBeNull()
+  })
+})
+
 describe('Payments', () => {
   test('are signed once and never replaced after a lost response', async () => {
     const { app, chain } = await freshApp()

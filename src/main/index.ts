@@ -82,7 +82,7 @@ function start (): void {
     const limit = (session?.workspace.settings.autoLockMinutes ?? 0) * 60_000
 
     // Locking in the middle of a payment would only make its result unclear
-    if (session != null && !context.busy && Date.now() - lastActivity > limit && (session.signer != null || session.workspace.settings.hideOnLock)) {
+    if (session != null && !context.busy && Date.now() - lastActivity > limit && (session.signer != null || session.quick != null || session.workspace.settings.hideOnLock)) {
       lock()
     }
   }, 5_000)

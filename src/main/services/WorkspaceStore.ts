@@ -4,7 +4,7 @@ import { chmod, mkdir, open as openFile, readFile, readdir, rename, rm } from 'n
 import { join } from 'node:path'
 import { DEFAULT_DUST_LIMIT } from '../../shared/constants'
 import type { AssetLockStatus, CoreTx, LocalRecord, Network, ProjectIdentity, SendStatus, Settings, Utxo } from '../../shared/types'
-import { open, seal, type VaultFile } from './VaultService'
+import { open, seal, type PinRecord, type VaultFile } from './VaultService'
 
 export interface StoredSend {
   id: string
@@ -88,6 +88,7 @@ export interface Workspace {
   /** By project id. Found again from the recovery phrase */
   projectIdentities: Record<string, ProjectIdentity>
   settings: Settings
+  pin: PinRecord | null
 }
 
 /** Not secret and not encrypted, the sign-in screen needs it before the password */
@@ -132,7 +133,7 @@ export async function writeAtomic (path: string, data: string | Uint8Array): Pro
 
 /** Reads a workspace of this or an earlier version */
 export function parseWorkspace (text: string): Workspace {
-  const workspace = { ...{ projectIdentities: {} }, ...deserialize<Workspace>(text) }
+  const workspace = { ...{ projectIdentities: {}, pin: null }, ...deserialize<Workspace>(text) }
 
   return { ...workspace, settings: { ...{ dustLimit: DEFAULT_DUST_LIMIT }, ...workspace.settings } }
 }

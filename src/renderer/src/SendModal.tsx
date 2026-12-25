@@ -1,19 +1,10 @@
 import { useState } from 'react'
 import { formatDash, parseDash } from '../../shared/money'
 import type { SendPreview } from '../../shared/types'
-import { AddressChunks, Badge, CategoryInput, Copy, Field, Modal, Money, Notice, PasswordField, ProjectGlyph, Result } from './components'
-import { call, projectName, RESERVE_NAME, short, shortDash, useAction, useTreasury } from './lib'
+import { AddressChunks, Badge, CategoryInput, Copy, Field, Modal, Money, Notice, ProjectGlyph, Result, SecretField } from './components'
+import { call, projectName, readAmount, RESERVE_NAME, short, shortDash, useAction, useTreasury } from './lib'
 
 const ADDRESS = { mainnet: /^[X7][1-9A-HJ-NP-Za-km-z]{25,34}$/, testnet: /^[y89][1-9A-HJ-NP-Za-km-z]{25,34}$/ }
-
-/** Only for the hint while typing, the main process checks everything again */
-function readAmount (text: string): bigint | null {
-  try {
-    return parseDash(text.replace(',', '.'))
-  } catch {
-    return null
-  }
-}
 
 export function SendModal (props: { projectId: string | null, onClose: () => void }) {
   const view = useTreasury()
@@ -96,7 +87,7 @@ export function SendModal (props: { projectId: string | null, onClose: () => voi
           </table>
           <p className='row' style={{ marginTop: 12 }}><span className='muted fine'>Unsigned transaction, {preview.unsignedHex.length / 2} bytes</span><Copy value={preview.unsignedHex} label='Copy' /></p>
         </details>
-        <PasswordField value={password} onChange={setPassword} autoFocus hint='The transaction is signed on this computer' />
+        <SecretField value={password} onChange={setPassword} spend={preview.amount + preview.fee} autoFocus hint='The transaction is signed on this computer' />
         <Result action={action} />
       </Modal>
     )

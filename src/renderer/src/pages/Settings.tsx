@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
+import { DEFAULT_PIN_LIMIT, PIN_ATTEMPTS } from '../../../shared/constants'
 import { parseDash } from '../../../shared/money'
 import type { AppState } from '../../../shared/types'
 import { ExportButtons } from '../ExportButtons'
-import { Card, Copy, Field, isNewPassword, NewPassword, Notice, PasswordField, PasswordModal, Result, Tabs } from '../components'
-import { call, plural, shortDash, useAction, useTreasury } from '../lib'
+import { Card, Copy, Field, FormModal, isNewPassword, NewPassword, Notice, PasswordField, PasswordModal, Result, Tabs } from '../components'
+import { call, plural, readAmount, shortDash, useAction, useTreasury } from '../lib'
 import { LabelModal } from '../Onboarding'
 
 type Tab = 'organization' | 'security' | 'backups' | 'reports' | 'details'
@@ -72,6 +73,7 @@ function Security (props: { onChange: () => Promise<void> }) {
   const password = useAction()
   const { settings } = view
   const [dust, setDust] = useState(shortDash(view.settings.dustLimit))
+  const [pin, setPin] = useState(false)
   const [minutes, setMinutes] = useState(String(settings.autoLockMinutes))
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
@@ -85,9 +87,13 @@ function Security (props: { onChange: () => Promise<void> }) {
     <>
       <Card>
         <div>
-          <Setting title='Lock without activity' text='Forgets the publishing key after this many minutes. Sleep and screen lock do it at once.'>
+          <Setting title='Lock without activity' text='Forgets the keys and the PIN access after this many minutes. Sleep and screen lock do it at once.'>
             <input type='number' aria-label='Minutes' min={1} max={240} value={minutes} onChange={event => setMinutes(event.target.value)} />
             <button disabled={minutes === String(settings.autoLockMinutes)} onClick={() => { void save(async () => { await call('treasury.updateSettings', { ...settings, autoLockMinutes: Number(minutes) }) }) }}>Save</button>
+          </Setting>
+          <Setting title='PIN for payments' text={view.pin.enabled ? `Replaces the master password until the lock, ${view.pin.limit != null ? `up to ${shortDash(view.pin.limit)} DASH in total` : 'without a limit'}. ${view.pin.ready ? 'It works now.' : 'It works after the next entry of the master password.'}` : 'Four digits instead of the master password, until the lock. The keys stay in the memory of this computer for that time.'}>
+            {view.pin.enabled && <button onClick={() => { void save(async () => { await call('treasury.removePin', null) }) }}>Turn off</button>}
+            <button onClick={() => setPin(true)}>{view.pin.enabled ? 'Change…' : 'Set PIN…'}</button>
           </Setting>
           <Setting title='Close everything on lock' text='Balances and names are hidden too, and the master password is needed to see them again.'>
             <input type='checkbox' className='switch' role='switch' aria-label='Close everything on lock' checked={settings.hideOnLock} onChange={event => { void save(async () => { await call('treasury.updateSettings', { ...settings, hideOnLock: event.target.checked }) }) }} />
@@ -96,12 +102,13 @@ function Security (props: { onChange: () => Promise<void> }) {
             <span className='with-unit'><input inputMode='decimal' aria-label='Dust limit' value={dust} onChange={event => setDust(event.target.value)} /><span>DASH</span></span>
             <button disabled={dust === shortDash(settings.dustLimit)} onClick={() => { void save(async () => { await call('treasury.updateSettings', { ...settings, dustLimit: Number(dust) === 0 ? 0n : parseDash(dust.replace(',', '.')) }) }) }}>Save</button>
           </Setting>
-          <Setting title='View without a password' text={view.keyringAvailable ? 'Opens balances and history with the system keyring. Payments and publishing still need the master password.' : 'This system has no secure keyring.'}>
+          <Setting title='View without a password' text={view.keyringAvailable ? 'Opens balances and history with the system keyring. The first payment or publishing still needs the master password.' : 'This system has no secure keyring.'}>
             <input type='checkbox' className='switch' role='switch' aria-label='View without a password' checked={view.keyringEnabled} disabled={!view.keyringAvailable} onChange={event => { void save(async () => { await call('treasury.setKeyring', { enabled: event.target.checked }) }) }} />
           </Setting>
         </div>
         <Result action={action} />
       </Card>
+      {pin && <PinModal onClose={() => { setPin(false); void props.onChange() }} />}
       <Card title='Change the master password'>
         <form className='stack' onSubmit={event => {
           event.preventDefault()
@@ -124,6 +131,31 @@ function Security (props: { onChange: () => Promise<void> }) {
   )
 }
 
+function PinModal (props: { onClose: () => void }) {
+  const view = useTreasury()
+  const [password, setPassword] = useState('')
+  const [pin, setPin] = useState('')
+  const [repeated, setRepeated] = useState('')
+  const [limited, setLimited] = useState(view.pin.enabled ? view.pin.limit != null : view.network === 'mainnet')
+  const [limit, setLimit] = useState(shortDash(view.pin.limit ?? DEFAULT_PIN_LIMIT))
+  const value = readAmount(limit)
+  const digits = (text: string): string => text.replace(/\D/g, '')
+
+  return (
+    <FormModal title={view.pin.enabled ? 'Change PIN' : 'Set PIN'} submit='Save PIN' disabled={password === '' || pin.length !== 4 || pin !== repeated || (limited && (value == null || value === 0n))} onClose={props.onClose}
+      onSubmit={async () => { await call('treasury.setPin', { password, pin, limit: limited ? value : null }) }}>
+      <PasswordField value={password} onChange={setPassword} autoFocus />
+      <div className='grid-2'>
+        <Field label='New PIN' hint='4 digits'><input className='pin' type='password' inputMode='numeric' autoComplete='off' maxLength={4} value={pin} onChange={event => setPin(digits(event.target.value))} /></Field>
+        <Field label='Repeat the PIN' tone={repeated.length === 4 ? repeated === pin ? 'good' : 'bad' : undefined} hint={repeated.length < 4 ? ' ' : repeated === pin ? 'The PINs match' : 'The PINs are different'}><input className='pin' type='password' inputMode='numeric' autoComplete='off' maxLength={4} value={repeated} onChange={event => setRepeated(digits(event.target.value))} /></Field>
+      </div>
+      <label className='check'><input type='checkbox' checked={limited} onChange={event => setLimited(event.target.checked)} />Limit what the PIN can spend</label>
+      {limited && <Field label='Limit' tone={value == null || value === 0n ? 'bad' : undefined} hint='For all payments together. The master password is asked above it, and starts the limit again'><span className='with-unit'><input inputMode='decimal' value={limit} onChange={event => setLimit(event.target.value)} /><span>DASH</span></span></Field>}
+      <Notice tone='info'>After {PIN_ATTEMPTS} wrong attempts only the master password works. A PIN stops a person at your computer, not malware on it.</Notice>
+    </FormModal>
+  )
+}
+
 function Backups () {
   const view = useTreasury()
   const action = useAction()
@@ -139,9 +171,9 @@ function Backups () {
         <Setting title='Recovery descriptor' text='Public identifiers that speed up the recovery: identity, contract, versions. No keys, but it links the treasury to its identity.'><button disabled={action.busy} onClick={() => { void action.run(async () => saved(await call('backup.saveDescriptor', null))) }}>Save…</button></Setting>
       </div>
       <Result action={action} />
-      {dialog === 'export' && <PasswordModal title='Save a metadata backup' submit='Choose file…' text='The master password is needed to derive the backup key.' onClose={() => setDialog(null)} onSubmit={async password => { const result = await call('backup.saveMetadata', { password }); void action.run(async () => saved(result)) }} />}
+      {dialog === 'export' && <PasswordModal master title='Save a metadata backup' submit='Choose file…' text='The master password is needed to derive the backup key.' onClose={() => setDialog(null)} onSubmit={async password => { const result = await call('backup.saveMetadata', { password }); void action.run(async () => saved(result)) }} />}
       {dialog === 'import' && (
-        <PasswordModal title='Import a metadata backup' submit='Choose file…' text='Adds records that are absent here. Existing records are not changed.' onClose={() => setDialog(null)}
+        <PasswordModal master title='Import a metadata backup' submit='Choose file…' text='Adds records that are absent here. Existing records are not changed.' onClose={() => setDialog(null)}
           onSubmit={async password => { const result = await call('backup.importMetadata', { password }); void action.run(async () => result != null ? `${result.added} record(s) added, ${result.skipped} already here` : undefined) }} />
       )}
     </Card>

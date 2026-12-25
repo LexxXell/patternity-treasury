@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useState } from 'react'
 import type { Bridge, Channel, Input, Output } from '../../shared/api'
-import { formatDash } from '../../shared/money'
+import { formatDash, parseDash } from '../../shared/money'
 import type { TreasuryView } from '../../shared/types'
 
 declare global {
@@ -110,3 +110,12 @@ export function ago (time: number | null): string {
 export const plural = (count: number, one: string, many: string = `${one}s`): string => `${count} ${count === 1 ? one : many}`
 
 export const short = (value: string, size: number = 8): string => value.length <= size * 2 + 1 ? value : `${value.slice(0, size)}…${value.slice(-size)}`
+
+/** Only for the hint while typing, the main process checks everything again */
+export function readAmount (text: string): bigint | null {
+  try {
+    return parseDash(text.replace(',', '.'))
+  } catch {
+    return null
+  }
+}

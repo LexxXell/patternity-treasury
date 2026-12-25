@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import { CATEGORIES, PURPOSES } from '../../shared/constants'
 import { formatDash } from '../../shared/money'
@@ -130,6 +130,32 @@ export function PasswordField (props: { label?: string, hint?: ReactNode, tone?:
   )
 }
 
+/** The PIN when it works for this amount, otherwise the master password with the reason */
+export function SecretField (props: { value: string, onChange: (value: string) => void, spend?: bigint, hint?: ReactNode, autoFocus?: boolean }) {
+  const { pin } = useTreasury()
+  const [password, setPassword] = useState(false)
+  const above = pin.left != null && (props.spend ?? 0n) > pin.left
+  const usePin = pin.ready && !above && !password
+  const { onChange } = props
+
+  // Digits of a PIN are not the beginning of a password. Before the paint, so nothing typed is lost
+  useLayoutEffect(() => { onChange('') }, [usePin]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!usePin) {
+    const reason = !pin.enabled || password ? props.hint : !pin.ready ? 'Once, then the PIN works until the lock' : `Above the limit of the PIN, ${shortDash(pin.left ?? 0n)} DASH left. The master password starts it again`
+
+    return <PasswordField key='password' value={props.value} onChange={onChange} autoFocus={props.autoFocus} hint={reason} />
+  }
+
+  return (
+    <div className='field'>
+      <span className='spread'><span className='label'>PIN</span><button type='button' className='link' onClick={() => setPassword(true)}>Use master password</button></span>
+      <input key='pin' className='pin' type='password' aria-label='PIN' inputMode='numeric' autoComplete='off' maxLength={4} value={props.value} autoFocus={props.autoFocus} onFocus={event => event.target.select()} onChange={event => onChange(event.target.value.replace(/\D/g, ''))} />
+      {props.hint != null && <span className='hint'>{props.hint}</span>}
+    </div>
+  )
+}
+
 const MIN_PASSWORD = 10
 
 export const isNewPassword = (password: string, repeated: string): boolean => password.length >= MIN_PASSWORD && password === repeated
@@ -197,13 +223,13 @@ export function FormModal (props: { title: string, submit: string, busy?: string
   )
 }
 
-export function PasswordModal (props: { title: string, text: ReactNode, submit: string, onClose: () => void, onSubmit: (password: string) => Promise<void> }) {
+export function PasswordModal (props: { title: string, text: ReactNode, submit: string, master?: boolean, onClose: () => void, onSubmit: (password: string) => Promise<void> }) {
   const [password, setPassword] = useState('')
 
   return (
     <FormModal title={props.title} submit={props.submit} disabled={password === ''} onClose={props.onClose} onSubmit={async () => await props.onSubmit(password)}>
       <p className='soft'>{props.text}</p>
-      <PasswordField value={password} onChange={setPassword} autoFocus />
+      {props.master === true ? <PasswordField value={password} onChange={setPassword} autoFocus /> : <SecretField value={password} onChange={setPassword} autoFocus />}
     </FormModal>
   )
 }

@@ -177,7 +177,7 @@ export class CoreController {
       const keys = this.signingKeys(workspace, seed, prepared.inputs)
       this.context.transactions.sign(prepared.transaction, keys, workspace.network)
       keys.forEach(key => key.fill(0))
-    })
+    }, prepared.amount + prepared.fee)
 
     // A prepared payment is signed once
     this.prepared.delete(id)

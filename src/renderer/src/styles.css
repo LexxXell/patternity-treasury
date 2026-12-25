@@ -124,3 +124,4 @@ body { user-select: none; } input, textarea, .facts dd, .sides, .notice { user-s
 .sides { border-radius: 10px; background: var(--field); } .side-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 8px 10px 14px; } .side-row + .side-row { border-top: 1px solid var(--line); } .sides .chunks { font-size: 13.5px; white-space: nowrap; }
 /* The native arrow of a field with suggestions, drawn like the one of a list */
 input::-webkit-calendar-picker-indicator { cursor: pointer; } input[list]::-webkit-calendar-picker-indicator { width: 16px; height: 16px; margin-right: -4px; opacity: 1; color: transparent; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%239496bd' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E") no-repeat center; }
+input.pin { width: 132px; font-size: 20px; letter-spacing: .5em; }

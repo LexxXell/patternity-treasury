@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes, scrypt } from 'node:crypto'
+import { createCipheriv, createDecipheriv, randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto'
 import type { Network } from '../../shared/types'
 
 export interface KdfParams {
@@ -26,6 +26,18 @@ export interface VaultSecrets {
   mnemonic: string
   passphrase: string
 }
+
+/** Kept only inside of the encrypted workspace. Four digits protect nothing by themselves */
+export interface PinRecord {
+  salt: string
+  hash: string
+  limit: bigint | null
+}
+
+const GUESSED_FIRST = /^(\d)\1{3}$|^(0123|1234|2345|3456|4567|5678|6789|9876|8765|7654|6543|5432|4321|3210)$/
+
+/** A master password has at least ten characters, so the two are never confused */
+export const isPin = (secret: string): boolean => /^\d{4}$/.test(secret)
 
 export const DEFAULT_KDF_COST = 2 ** 17
 const MAX_KDF_COST = 2 ** 20
@@ -106,10 +118,33 @@ export class VaultService {
     return vault
   }
 
+  createPin (pin: string, limit: bigint | null): PinRecord {
+    if (!isPin(pin)) {
+      throw new Error('PIN must have 4 digits')
+    }
+
+    if (GUESSED_FIRST.test(pin)) {
+      throw new Error('This PIN is guessed first, choose another one')
+    }
+
+    const salt = randomBytes(16)
+
+    return { salt: salt.toString('base64'), hash: this.pinHash(pin, salt).toString('base64'), limit }
+  }
+
+  /** Synchronous on purpose: attempts can not run in parallel and outrun their counter */
+  matchesPin (pin: string, record: PinRecord): boolean {
+    return timingSafeEqual(this.pinHash(pin, Buffer.from(record.salt, 'base64')), Buffer.from(record.hash, 'base64'))
+  }
+
   assertPassword (password: string): void {
     if (password.length < 10) {
       throw new Error('Master password must have at least 10 characters')
     }
+  }
+
+  private pinHash (pin: string, salt: Buffer): Buffer {
+    return scryptSync(pin, salt, 32, { N: 2 ** 14, r: 8, p: 1 })
   }
 
   private context (purpose: string, header: { network: Network, fingerprint: string, createdAt: number }): string {

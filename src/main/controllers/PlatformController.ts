@@ -429,7 +429,7 @@ export class PlatformController {
         error: null,
         createdAt: Date.now()
       }
-    })
+    }, input.amount)
 
     // On the disk before the broadcast, otherwise a crash would lose the locked coins
     workspace.assetLocks.push(lock)

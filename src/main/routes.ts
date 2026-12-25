@@ -113,6 +113,8 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
     'treasury.remove': { schema: z.strictObject({ id, confirmation: z.string().max(100) }), run: async ({ id, confirmation }) => await treasury.remove(id, confirmation) },
     'treasury.lock': { schema: nothing, run: () => treasury.lock() },
     'treasury.close': { schema: nothing, run: () => treasury.close() },
+    'treasury.setPin': { schema: z.strictObject({ password, pin: z.string().max(10), limit: amount.nullable() }), run: async input => await treasury.setPin(input.password, input.pin, input.limit) },
+    'treasury.removePin': { schema: nothing, run: async () => await treasury.removePin() },
     'treasury.changePassword': { schema: z.strictObject({ current: password, next: password }), run: async ({ current, next }) => await treasury.changePassword(current, next) },
     'treasury.setKeyring': { schema: z.strictObject({ enabled: z.boolean() }), run: async ({ enabled }) => await treasury.setKeyring(enabled) },
     'treasury.updateSettings': { schema: z.strictObject({ autoLockMinutes: z.int().min(1).max(240), hideOnLock: z.boolean(), dustLimit: z.bigint().min(0n).max(MAX_DUST_LIMIT) }), run: async settings => await treasury.updateSettings(settings) },

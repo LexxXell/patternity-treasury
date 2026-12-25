@@ -1,5 +1,9 @@
 import type { Network } from './types'
 
+export const PIN_ATTEMPTS = 3
+/** 1 DASH. What the PIN may spend before the master password is asked again */
+export const DEFAULT_PIN_LIMIT = 100_000_000n
+
 /** 0.0001 DASH. Senders of dust pay for every output, so real dust is close to the 546 duffs of the network */
 export const DEFAULT_DUST_LIMIT = 10_000n
 export const MAX_DUST_LIMIT = 10_000_000n
