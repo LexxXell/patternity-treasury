@@ -150,6 +150,20 @@ A project can own `.dash` names: open the project, **Names → Register name**.
 
 ---
 
+## Show the treasury to others
+
+A trial, only on testnet. **Settings → Sharing** makes links that open the treasury in a browser or on a phone. Nobody can pay with a link.
+
+- **Private link:** press **New link…**, give it the name of the reader, for example Auditor. Make one for each person, then each can be closed alone.
+- **Public treasury:** one short link for everyone. It publishes the keys that read the treasury, and that can not be taken back. The application asks for the name of the treasury and the master password.
+- **Self-contained link:** long, needs no document on Platform, can not be closed.
+
+New projects appear in all links after the records are published. After a recovery from the phrase the links are in the list again.
+
+**Closing** stops a link, but whoever opened it before may have kept a copy of the keys and can go on reading. See [Security](SECURITY.md#sharing-links).
+
+The link is shown as a picture with a QR code. **Save picture…** writes a PNG, **Copy picture** puts it into the clipboard for a chat. **Design…** opens its HTML and CSS: change them, or paste your own. The application reads the code back from the finished picture and does not save one that can not be scanned.
+
 ## PIN and lock
 
 The master password confirms every payment. A PIN of 4 digits can replace it for the

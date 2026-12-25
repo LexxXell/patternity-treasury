@@ -1,5 +1,6 @@
-import { CONTRACT_REGISTRY, PIN_ATTEMPTS, RESERVE_ACCOUNT } from '../shared/constants'
-import type { AddressData, AddressView, AppState, Branch, LocalRecord, Network, PinView, RecordData, RecordDataMap, RecordKind, TreasuryData, TreasuryView } from '../shared/types'
+import { CONTRACT_REGISTRY, PIN_ATTEMPTS, RESERVE_ACCOUNT, SHARE_CONTRACT_REGISTRY, VIEWER_URL } from '../shared/constants'
+import type { AddressData, AddressView, AppState, Branch, LocalRecord, Network, PinView, RecordData, RecordDataMap, RecordKind, SharingView, TreasuryData, TreasuryView } from '../shared/types'
+import { encodePublicLink } from '../shared/viewLink'
 import { GAP_LIMIT } from './constants'
 import { CoreService, DashscanCoreSource, type CoreSource } from './services/CoreService'
 import { ExportService } from './services/ExportService'
@@ -8,6 +9,7 @@ import { LedgerService, outpoint, type OwnedMap, type TxAnnotation } from './ser
 import { MetadataCipher, type PayloadContext } from './services/MetadataCipher'
 import { NdkService } from './services/NdkService'
 import { PlatformService, SdkPlatformSource, type PlatformSigner, type PlatformSource } from './services/PlatformService'
+import { ShareService } from './services/ShareService'
 import { SyncService } from './services/SyncService'
 import { TransactionService } from './services/TransactionService'
 import { isPin, VaultService, type VaultFile } from './services/VaultService'
@@ -27,6 +29,7 @@ export interface ContextOptions {
   coreSource?: (network: Network) => CoreSource
   platformSource?: (network: Network) => PlatformSource
   contractRegistry?: Record<Network, string | null>
+  shareContracts?: Record<Network, string | null>
   onChange?: () => void
   /** The viewer keeps nothing, so it brings an empty store */
   store?: WorkspaceStore
@@ -65,9 +68,11 @@ export class TreasuryContext {
   readonly transactions = new TransactionService(this.keys)
   readonly platform = new PlatformService()
   readonly sync = new SyncService()
+  readonly share = new ShareService()
   readonly exporter = new ExportService()
   readonly keyring: Keyring | null
   readonly contractRegistry: Record<Network, string | null>
+  readonly shareContracts: Record<Network, string | null>
   session: Session | null = null
 
   private readonly coreSources = new Map<Network, CoreSource>()
@@ -80,6 +85,7 @@ export class TreasuryContext {
     this.vault = new VaultService(options.kdfCost)
     this.keyring = options.keyring ?? null
     this.contractRegistry = options.contractRegistry ?? CONTRACT_REGISTRY
+    this.shareContracts = options.shareContracts ?? SHARE_CONTRACT_REGISTRY
   }
 
   coreSource (network: Network): CoreSource {
@@ -204,6 +210,11 @@ export class TreasuryContext {
     quick.spent += spend
 
     return Uint8Array.from(quick.seed)
+  }
+
+  /** A workspace of an earlier version has no such key */
+  ensureShareKey ({ sharing, network }: Workspace, seed: Uint8Array): void {
+    sharing.key ??= Buffer.from(this.ndk.deriveKey(seed, 'share-management', network)).toString('hex')
   }
 
   forgetSeed (): void {
@@ -347,14 +358,14 @@ export class TreasuryContext {
     const reserve = scoped({ projectId: null })
     const addresses = this.addressViews(workspace, owned)
     const projects = this.recordsOf(workspace, 'project').sort((a, b) => a.data.accountIndex - b.data.accountIndex).map(({ id, data, dirty, conflict }) => ({
-      ...data, id, dirty, conflict: conflict != null, ...scoped({ projectId: id }), addressCount: addresses.filter(address => address.projectId === id && address.branch === 0).length, dpns: workspace.projectIdentities[id] ?? null
+      ...this.withoutKey(data), id, dirty, conflict: conflict != null, ...scoped({ projectId: id }), addressCount: addresses.filter(address => address.projectId === id && address.branch === 0).length, dpns: workspace.projectIdentities[id] ?? null
     }))
     const pending = this.sync.pending(workspace.records)
 
     return {
       network: workspace.network,
       fingerprint: workspace.fingerprint,
-      treasury: this.record(workspace, 'treasury', workspace.treasuryId)?.data ?? EMPTY_TREASURY,
+      treasury: this.withoutKey(this.record(workspace, 'treasury', workspace.treasuryId)?.data ?? EMPTY_TREASURY),
       treasuryId: workspace.treasuryId,
       readOnly: this.options.readOnly === true,
       platformUnlocked: session.signer != null,
@@ -383,11 +394,36 @@ export class TreasuryContext {
           kind: record.kind,
           title: this.title(record.kind, record.data),
           action: record.documentId == null ? 'create' : 'update',
-          conflict: record.conflict != null ? { local: record.data, remote: record.conflict.data } : null
+          conflict: record.conflict != null ? { local: this.withoutKey(record.data), remote: this.withoutKey(record.conflict.data) } : null
         })),
         estimatedFee: pending.reduce((total, record) => total + this.sync.estimateFee(record), 0n)
       },
+      sharing: this.sharingView(workspace),
       settings: workspace.settings
+    }
+  }
+
+  private withoutKey<T extends object> (data: T): T {
+    const { accountKey: _, ...rest } = data as T & { accountKey?: string }
+
+    return rest as T
+  }
+
+  private sharingView ({ sharing, network }: Workspace): SharingView {
+    const { public: open } = sharing
+
+    return {
+      available: this.shareContracts[network] != null,
+      // The lookup id is what Platform shows, the secret stays here until it is asked for
+      links: sharing.links.map(({ secret, label, createdAt, state }) => ({
+        id: Buffer.from(this.share.derive(Uint8Array.from(Buffer.from(secret, 'hex'))).lookupId).toString('hex'), label, createdAt, state
+      })),
+      public: open != null
+        ? { url: `${VIEWER_URL}#${encodePublicLink(Uint8Array.from(Buffer.from(open.publicId, 'hex')))}`, state: open.enabled ? open.dirty ? 'publishing' : 'active' : open.dirty ? 'closing' : 'off' }
+        : null,
+      card: sharing.card,
+      lastSync: sharing.lastSync,
+      lastError: sharing.lastError
     }
   }
 

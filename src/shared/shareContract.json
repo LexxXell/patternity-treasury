@@ -1,0 +1,35 @@
+{
+  "privateAccess": {
+    "type": "object",
+    "documentsMutable": true,
+    "canBeDeleted": true,
+    "indices": [
+      { "name": "lookup", "properties": [{ "lookupId": "asc" }], "unique": true },
+      { "name": "ownerLookup", "properties": [{ "$ownerId": "asc" }, { "lookupId": "asc" }], "unique": true }
+    ],
+    "properties": {
+      "lookupId": { "type": "array", "byteArray": true, "minItems": 16, "maxItems": 16, "position": 0 },
+      "payload": { "type": "array", "byteArray": true, "minItems": 48, "maxItems": 1024, "position": 1 },
+      "ownerNote": { "type": "array", "byteArray": true, "minItems": 48, "maxItems": 1024, "position": 2 }
+    },
+    "required": ["lookupId"],
+    "additionalProperties": false
+  },
+  "publicAccess": {
+    "type": "object",
+    "documentsMutable": true,
+    "canBeDeleted": true,
+    "indices": [
+      { "name": "public", "properties": [{ "publicId": "asc" }], "unique": true },
+      { "name": "ownerTreasury", "properties": [{ "$ownerId": "asc" }, { "treasuryId": "asc" }], "unique": true }
+    ],
+    "properties": {
+      "publicId": { "type": "array", "byteArray": true, "minItems": 8, "maxItems": 8, "position": 0 },
+      "treasuryId": { "type": "array", "byteArray": true, "minItems": 32, "maxItems": 32, "position": 1 },
+      "salt": { "type": "array", "byteArray": true, "minItems": 16, "maxItems": 16, "position": 2 },
+      "payload": { "type": "array", "byteArray": true, "minItems": 48, "maxItems": 1024, "position": 3 }
+    },
+    "required": ["publicId", "treasuryId", "salt"],
+    "additionalProperties": false
+  }
+}

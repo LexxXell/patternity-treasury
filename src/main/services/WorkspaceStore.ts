@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { chmod, mkdir, open as openFile, readFile, readdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DEFAULT_DUST_LIMIT } from '../../shared/constants'
-import type { AssetLockStatus, CoreTx, LocalRecord, Network, ProjectIdentity, SendStatus, Settings, Utxo } from '../../shared/types'
+import type { AssetLockStatus, CardDesign, CoreTx, LinkState, LocalRecord, Network, ProjectIdentity, SendStatus, Settings, Utxo } from '../../shared/types'
 import { open, seal, type PinRecord, type VaultFile } from './VaultService'
 
 export interface StoredSend {
@@ -49,6 +49,39 @@ export interface AddressSnapshot {
   txids: string[]
 }
 
+export interface StoredLink {
+  /** hex, also the way to find the document */
+  secret: string
+  label: string
+  createdAt: number
+  state: LinkState
+  documentId: string | null
+  revision: number
+}
+
+export interface StoredPublicLink {
+  publicId: string
+  salt: string
+  /** What the user wants, dirty until Platform has it */
+  enabled: boolean
+  dirty: boolean
+  documentId: string | null
+  revision: number
+}
+
+export interface Sharing {
+  /** Opens the notes of the owner. Comes from the recovery phrase, null in a workspace of an earlier version */
+  key: string | null
+  links: StoredLink[]
+  public: StoredPublicLink | null
+  /** Only on this computer */
+  card: CardDesign | null
+  lastSync: number | null
+  lastError: string | null
+}
+
+export const emptySharing = (key: string | null): Sharing => ({ key, links: [], public: null, card: null, lastSync: null, lastError: null })
+
 export interface Workspace {
   version: 1
   network: Network
@@ -87,6 +120,7 @@ export interface Workspace {
   assetLocks: StoredAssetLock[]
   /** By project id. Found again from the recovery phrase */
   projectIdentities: Record<string, ProjectIdentity>
+  sharing: Sharing
   settings: Settings
   pin: PinRecord | null
 }
@@ -133,7 +167,7 @@ export async function writeAtomic (path: string, data: string | Uint8Array): Pro
 
 /** Reads a workspace of this or an earlier version */
 export function parseWorkspace (text: string): Workspace {
-  const workspace = { ...{ projectIdentities: {}, pin: null }, ...deserialize<Workspace>(text) }
+  const workspace = { ...{ projectIdentities: {}, pin: null, sharing: emptySharing(null) }, ...deserialize<Workspace>(text) }
 
   return { ...workspace, settings: { ...{ dustLimit: DEFAULT_DUST_LIMIT }, ...workspace.settings } }
 }

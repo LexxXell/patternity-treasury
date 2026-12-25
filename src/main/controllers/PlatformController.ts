@@ -125,6 +125,7 @@ export class PlatformController {
     const { identity, network } = workspace
 
     await this.context.withSeed(session, password, async seed => {
+      this.context.ensureShareKey(workspace, seed)
       const highest = Math.max(0, ...this.context.recordsOf(workspace, 'project').map(({ data }) => data.accountIndex))
 
       for (let account = workspace.xpubs.length; account < highest + XPUB_POOL; account++) {

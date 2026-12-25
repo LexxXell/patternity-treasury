@@ -4,7 +4,7 @@ import type { Network, RecoveryDescriptor, Settings, TreasuryData } from '../../
 import { DEFAULT_DUST_LIMIT, DERIVATION_SCHEME, NDK_CONFIG_VERSION } from '../../shared/constants'
 import { XPUB_POOL } from '../constants'
 import { isPin, open, seal, type VaultFile, type VaultSecrets } from '../services/VaultService'
-import { deserialize, parseWorkspace, serialize, writeAtomic, type Workspace } from '../services/WorkspaceStore'
+import { deserialize, emptySharing, parseWorkspace, serialize, writeAtomic, type Workspace } from '../services/WorkspaceStore'
 import type { Session, TreasuryContext } from '../TreasuryContext'
 
 const MAX_BACKUP_BYTES = 64 * 1024 * 1024
@@ -367,6 +367,7 @@ export class TreasuryController {
         sends: [],
         assetLocks: [],
         projectIdentities: {},
+        sharing: emptySharing(Buffer.from(ndk.deriveKey(seed, 'share-management', network)).toString('hex')),
         settings: { autoLockMinutes: 10, hideOnLock: false, dustLimit: DEFAULT_DUST_LIMIT },
         pin: null
       }

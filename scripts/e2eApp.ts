@@ -1,5 +1,5 @@
 // Drives the built application like a user: creation, recovery, every screen, isolation of the renderer.
-// The recovery part reads the real testnet and spends nothing.
+// The recovery parts read the real testnet, `sharing` also creates and closes one link there.
 //
 // Usage: npm run build && tsx scripts/e2eApp.ts <output dir for screenshots> [testnet mnemonic file]
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
@@ -208,7 +208,8 @@ async function isolation (app: ElectronApplication, page: Page): Promise<void> {
   check('sandbox and isolation are on', JSON.stringify(preferences) === '{"sandbox":true,"contextIsolation":true,"nodeIntegration":false,"webSecurity":true}', preferences)
 }
 
-async function recover (): Promise<void> {
+/** Opens the testnet treasury from its phrase, each part of the check in an own window and profile */
+async function restored (run: (app: ElectronApplication, page: Page) => Promise<void>): Promise<void> {
   const profile = mkdtempSync(join(tmpdir(), 'patternity-treasury-ui-'))
   const { app, page, errors } = await launch(profile)
 
@@ -218,148 +219,207 @@ async function recover (): Promise<void> {
     await page.getByLabel('Network').selectOption('testnet')
     await page.locator('input[type=password]').nth(0).fill(PASSWORD)
     await page.locator('input[type=password]').nth(1).fill(PASSWORD)
-    await page.screenshot({ path: join(output, '06-restore.png') })
+    await page.screenshot({ path: join(output, `06-restore-${run.name}.png`) })
     await page.getByRole('button', { name: 'Restore', exact: true }).click()
     await page.getByText('Looking for your projects').waitFor()
     // The password is asked once, the search starts by itself
     await page.getByText('Looking for your projects').waitFor({ state: 'detached', timeout: 60_000 })
-    check('the recovery finishes by itself', await page.getByText('Finish the recovery').count() === 0)
+    check(`${run.name}: the recovery finishes by itself`, await page.getByText('Finish the recovery').count() === 0)
     await page.getByText(/Updated just now/).waitFor({ timeout: 45_000 })
     await page.waitForTimeout(500)
-
-    for (const [index, name] of ['Overview', 'Projects', 'Transactions', 'Addresses', 'Platform', 'Settings'].entries()) {
-      await open(page, name)
-      await page.waitForTimeout(150)
-      await page.screenshot({ path: join(output, `${index + 10}-${name.toLowerCase()}.png`) })
-      await resize(app, 860, 560)
-      await page.waitForTimeout(150)
-      await fits(page, name)
-      await page.screenshot({ path: join(output, `${index + 10}-${name.toLowerCase()}-small.png`) })
-      await resize(app, 1320, 860)
-    }
-
-    await open(page, 'Settings')
-    await page.getByRole('tab', { name: 'Security' }).click()
-    await page.getByRole('button', { name: 'Create…' }).click()
-    await page.getByLabel('Master password').fill(PASSWORD)
-    await page.getByRole('button', { name: 'Create link' }).click()
-    await page.locator('img.qr.large').waitFor()
-    await page.waitForTimeout(200)
-    await page.locator('img.qr.large').screenshot({ path: join(output, 'view-link.png') })
-    await page.screenshot({ path: join(output, 'view-link-dialog.png') })
-    await fits(page, 'View link')
-    await page.keyboard.press('Escape')
-    check('the view link leaves the screen', await page.locator('img.qr.large').count() === 0)
-    check('the dust filter is on', await page.getByLabel('Dust limit').inputValue() === '0.0001')
-    await page.screenshot({ path: join(output, '16-security.png') })
-    await page.getByRole('button', { name: 'Set PIN…' }).click()
-    await page.getByLabel('Master password').fill(PASSWORD)
-    await page.getByLabel('New PIN').fill('2580')
-    await page.getByLabel('Repeat the PIN').fill('2580')
-    await page.getByLabel('Limit what the PIN can spend').check()
-    await page.getByRole('textbox', { name: /^Limit/ }).fill('0.02')
-    await fits(page, 'PIN')
-    await page.waitForTimeout(250)
-    await page.screenshot({ path: join(output, '17-pin.png') })
-    await page.getByRole('button', { name: 'Save PIN' }).click()
-    await page.getByText('It works now').waitFor()
-    await page.screenshot({ path: join(output, '18-pin-set.png') })
-    await open(page, 'Overview')
-    await page.locator('.chart').hover()
-
-    for (const share of [0.02, 0.4, 0.98]) {
-      const chart = await page.locator('.chart').boundingBox()
-      await page.mouse.move((chart?.x ?? 0) + (chart?.width ?? 0) * share, (chart?.y ?? 0) + 40)
-      const tip = await page.locator('.tip').boundingBox()
-      const card = await page.locator('.hero').boundingBox()
-      check(`the balance of a moment is readable at ${share * 100}%`, tip != null && card != null &&
-        tip.x >= card.x && tip.y >= card.y && tip.x + tip.width <= card.x + card.width && tip.y + tip.height <= card.y + card.height, { tip, card })
-      await page.screenshot({ path: join(output, `19-chart-${share * 100}.png`) })
-    }
-
-    await page.locator('.entry').first().click()
-    await page.waitForTimeout(300)
-    await page.screenshot({ path: join(output, '20-transaction.png') })
-    check('the other side of the payment is shown', await page.locator('dialog section').getByText(/^(To|From)$/).count() === 1)
-    check('its address takes one line', await page.locator('.sides .chunks').first().evaluate(element => new Set(Array.from(element.children).map(part => part.getBoundingClientRect().top)).size === 1))
-    await fits(page, 'Transaction')
-    await page.getByLabel('Category').hover()
-    await page.screenshot({ path: join(output, '20-transaction-hover.png') })
-    const selected = await page.evaluate(() => {
-      getSelection()?.selectAllChildren(document.body)
-
-      return getSelection()?.toString() ?? ''
-    })
-    check('only the details can be selected', /[0-9a-f]{64}/.test(selected) && /\by[1-9A-HJ-NP-Za-km-z]{33}\b/.test(selected) && !selected.includes('Close treasury') && !selected.includes('Total balance'), selected)
-    await page.evaluate(() => getSelection()?.removeAllRanges())
-    await page.keyboard.press('Escape')
-    await page.getByRole('dialog').waitFor({ state: 'detached' })
-    await page.getByRole('button', { name: 'Receive', exact: true }).click()
-    await page.getByRole('dialog').getByLabel('Receive to').selectOption({ label: 'DashABC' })
-    await page.locator('img.qr').waitFor()
-    await page.waitForTimeout(250)
-    await page.screenshot({ path: join(output, '21-receive.png') })
-    await page.keyboard.press('Escape')
-
-    await open(page, 'Projects')
-    check('projects are restored', await page.locator('.tile').count() === 4)
-    await page.locator('.tile', { hasText: 'DashABC' }).click()
-    await page.screenshot({ path: join(output, '22-project.png') })
-    await page.getByRole('tab', { name: 'DAO proposals' }).click()
-    check('the proposal is restored', await page.getByText('DashABC January 2027').count() === 1)
-
-    // Only the check, nothing is registered
-    await page.getByRole('tab', { name: 'Names' }).click()
-    await page.getByRole('button', { name: 'Register name' }).click()
-    await page.getByRole('dialog').getByLabel('Name').fill('dashabc')
-    await page.getByRole('button', { name: 'Check', exact: true }).click()
-    await page.getByText(/^Available/).waitFor()
-    check('a contested name shows its price', await page.getByText(/costs 0.1 DASH more/).count() === 1)
-    await resize(app, 860, 560)
-    await page.waitForTimeout(150)
-    check('the main button is on the screen', await page.getByRole('dialog').getByRole('button', { name: 'Register', exact: true }).evaluate(element => element.getBoundingClientRect().bottom <= innerHeight))
-    await page.screenshot({ path: join(output, '23-name.png') })
-    await resize(app, 1320, 860)
-    await page.keyboard.press('Escape')
-    await page.getByRole('dialog').waitFor({ state: 'detached' })
-    await open(page, 'Projects')
-    await page.locator('.tile', { hasText: 'Ebiks' }).click()
-    await page.getByRole('tab', { name: 'Names' }).click()
-    check('the name is restored', await page.getByText('ebiks2027.dash').count() === 1)
-    await page.screenshot({ path: join(output, '24-names.png') })
-    await open(page, 'Projects')
-    await page.locator('.tile', { hasText: 'DashABC' }).click()
-
-    // Prepared and shown, never confirmed
-    await page.getByRole('button', { name: 'Send', exact: true }).click()
-    await page.getByLabel('Recipient address').fill('XdAUmwtig27HBG6WfYyHAzP8n6XC9jESEw')
-    check('an address of another network is refused', await page.getByText('Not a testnet address').count() === 1)
-    await page.getByLabel('Recipient address').fill('yXMdWkpWrn2zhc8a4npbL3k5Ya8wBKAkSS')
-    await page.getByLabel('Amount').fill('7')
-    check('more than the project has is refused', await page.getByText(/^Only 0.05 DASH/).count() === 1 && await page.getByRole('button', { name: 'Review' }).isDisabled())
-    await page.getByLabel('Amount').fill('0.01')
-    await page.waitForTimeout(250)
-    await page.screenshot({ path: join(output, '25-send.png') })
-    await page.getByRole('button', { name: 'Review' }).click()
-    await page.getByText('Check the payment').waitFor()
-    await page.waitForTimeout(250)
-    await page.screenshot({ path: join(output, '26-review.png') })
-    check('the preview names the project', await page.locator('dialog dd', { hasText: 'DashABC' }).count() > 0)
-    // A wrong PIN is refused before the signature, so nothing is sent
-    await page.getByLabel('PIN', { exact: true }).fill('1379')
-    await page.locator('dialog button.primary').click()
-    await page.getByText('The PIN is wrong, 2 attempts left').waitFor()
-    await page.screenshot({ path: join(output, '27-wrong-pin.png') })
-    await page.getByRole('button', { name: 'Use master password' }).click()
-    check('the master password can replace the PIN', await page.getByLabel('Master password').inputValue() === '')
-    check('no console errors', errors.length === 0, errors)
+    await run(app, page)
+    // The hostile design of `sharing` has an event handler, the refusal is reported here
+    const unexpected = errors.filter(error => run !== sharing || !error.startsWith('Executing inline event handler violates'))
+    check(`${run.name}: no console errors`, unexpected.length === 0, unexpected)
   } finally {
     await app.close()
     rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 }
 
-Promise.all([create(), mnemonicFile != null ? recover() : null]).then(() => process.exit(), error => {
+async function screens (app: ElectronApplication, page: Page): Promise<void> {
+  for (const [index, name] of ['Overview', 'Projects', 'Transactions', 'Addresses', 'Platform', 'Settings'].entries()) {
+    await open(page, name)
+    await page.waitForTimeout(150)
+    await page.screenshot({ path: join(output, `${index + 10}-${name.toLowerCase()}.png`) })
+    await resize(app, 860, 560)
+    await page.waitForTimeout(150)
+    await fits(page, name)
+    await page.screenshot({ path: join(output, `${index + 10}-${name.toLowerCase()}-small.png`) })
+    await resize(app, 1320, 860)
+  }
+
+  await open(page, 'Settings')
+  await page.getByRole('tab', { name: 'Security' }).click()
+  check('the dust filter is on', await page.getByLabel('Dust limit').inputValue() === '0.0001')
+  await page.screenshot({ path: join(output, '16-security.png') })
+  await page.getByRole('button', { name: 'Set PIN…' }).click()
+  await page.getByLabel('Master password').fill(PASSWORD)
+  await page.getByLabel('New PIN').fill('2580')
+  await page.getByLabel('Repeat the PIN').fill('2580')
+  await page.getByLabel('Limit what the PIN can spend').check()
+  await page.getByRole('textbox', { name: /^Limit/ }).fill('0.02')
+  await fits(page, 'PIN')
+  await page.waitForTimeout(250)
+  await page.screenshot({ path: join(output, '17-pin.png') })
+  await page.getByRole('button', { name: 'Save PIN' }).click()
+  await page.getByText('It works now').waitFor()
+  await page.screenshot({ path: join(output, '18-pin-set.png') })
+  await open(page, 'Overview')
+  await page.locator('.chart').hover()
+
+  for (const share of [0.02, 0.4, 0.98]) {
+    const chart = await page.locator('.chart').boundingBox()
+    await page.mouse.move((chart?.x ?? 0) + (chart?.width ?? 0) * share, (chart?.y ?? 0) + 40)
+    const tip = await page.locator('.tip').boundingBox()
+    const card = await page.locator('.hero').boundingBox()
+    check(`the balance of a moment is readable at ${share * 100}%`, tip != null && card != null &&
+      tip.x >= card.x && tip.y >= card.y && tip.x + tip.width <= card.x + card.width && tip.y + tip.height <= card.y + card.height, { tip, card })
+    await page.screenshot({ path: join(output, `19-chart-${share * 100}.png`) })
+  }
+
+  await page.locator('.entry').filter({ hasText: / to y/ }).first().click()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: join(output, '20-transaction.png') })
+  check('the other side of the payment is shown', await page.locator('dialog section').getByText(/^(To|From)$/).count() === 1)
+  check('its address takes one line', await page.locator('.sides .chunks').first().evaluate(element => new Set(Array.from(element.children).map(part => part.getBoundingClientRect().top)).size === 1))
+  await fits(page, 'Transaction')
+  await page.getByLabel('Category').hover()
+  await page.screenshot({ path: join(output, '20-transaction-hover.png') })
+  const selected = await page.evaluate(() => {
+    getSelection()?.selectAllChildren(document.body)
+
+    return getSelection()?.toString() ?? ''
+  })
+  check('only the details can be selected', /[0-9a-f]{64}/.test(selected) && /\by[1-9A-HJ-NP-Za-km-z]{33}\b/.test(selected) && !selected.includes('Close treasury') && !selected.includes('Total balance'), selected)
+  await page.evaluate(() => getSelection()?.removeAllRanges())
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Receive', exact: true }).click()
+  await page.getByRole('dialog').getByLabel('Receive to').selectOption({ label: 'DashABC' })
+  await page.locator('img.qr').waitFor()
+  await page.waitForTimeout(250)
+  await page.screenshot({ path: join(output, '21-receive.png') })
+  await page.keyboard.press('Escape')
+
+  await open(page, 'Projects')
+  check('projects are restored', await page.locator('.tile').count() === 4)
+  await page.locator('.tile', { hasText: 'DashABC' }).click()
+  await page.screenshot({ path: join(output, '22-project.png') })
+  await page.getByRole('tab', { name: 'DAO proposals' }).click()
+  check('the proposal is restored', await page.getByText('DashABC January 2027').count() === 1)
+
+  // Only the check, nothing is registered
+  await page.getByRole('tab', { name: 'Names' }).click()
+  await page.getByRole('button', { name: 'Register name' }).click()
+  await page.getByRole('dialog').getByLabel('Name').fill('dashabc')
+  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await page.getByText(/^Available/).waitFor()
+  check('a contested name shows its price', await page.getByText(/costs 0.1 DASH more/).count() === 1)
+  await resize(app, 860, 560)
+  await page.waitForTimeout(150)
+  check('the main button is on the screen', await page.getByRole('dialog').getByRole('button', { name: 'Register', exact: true }).evaluate(element => element.getBoundingClientRect().bottom <= innerHeight))
+  await page.screenshot({ path: join(output, '23-name.png') })
+  await resize(app, 1320, 860)
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await open(page, 'Projects')
+  await page.locator('.tile', { hasText: 'Ebiks' }).click()
+  await page.getByRole('tab', { name: 'Names' }).click()
+  check('the name is restored', await page.getByText('ebiks2027.dash').count() === 1)
+  await page.screenshot({ path: join(output, '24-names.png') })
+  await open(page, 'Projects')
+  await page.locator('.tile', { hasText: 'DashABC' }).click()
+
+  // Prepared and shown, never confirmed
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await page.getByLabel('Recipient address').fill('XdAUmwtig27HBG6WfYyHAzP8n6XC9jESEw')
+  check('an address of another network is refused', await page.getByText('Not a testnet address').count() === 1)
+  await page.getByLabel('Recipient address').fill('yXMdWkpWrn2zhc8a4npbL3k5Ya8wBKAkSS')
+  await page.getByLabel('Amount').fill('7')
+  check('more than the project has is refused', await page.getByText(/^Only 0.05 DASH/).count() === 1 && await page.getByRole('button', { name: 'Review' }).isDisabled())
+  await page.getByLabel('Amount').fill('0.01')
+  await page.waitForTimeout(250)
+  await page.screenshot({ path: join(output, '25-send.png') })
+  await page.getByRole('button', { name: 'Review' }).click()
+  await page.getByText('Check the payment').waitFor()
+  await page.waitForTimeout(250)
+  await page.screenshot({ path: join(output, '26-review.png') })
+  check('the preview names the project', await page.locator('dialog dd', { hasText: 'DashABC' }).count() > 0)
+  // A wrong PIN is refused before the signature, so nothing is sent
+  await page.getByLabel('PIN', { exact: true }).fill('1379')
+  await page.locator('dialog button.primary').click()
+  await page.getByText('The PIN is wrong, 2 attempts left').waitFor()
+  await page.screenshot({ path: join(output, '27-wrong-pin.png') })
+  await page.getByRole('button', { name: 'Use master password' }).click()
+  check('the master password can replace the PIN', await page.getByLabel('Master password').inputValue() === '')
+}
+
+/** The only writes: one private link is created and closed */
+async function sharing (app: ElectronApplication, page: Page): Promise<void> {
+  await open(page, 'Settings')
+  await page.getByRole('tab', { name: 'Sharing' }).click()
+  await fits(page, 'Sharing')
+  // Left from an interrupted run
+  await page.waitForTimeout(2_000)
+  const link = page.getByRole('row').filter({ hasText: 'UI check' })
+
+  if (await link.count() === 0) {
+    await page.getByRole('button', { name: 'New link…' }).click()
+    await page.getByPlaceholder('Auditor').fill('UI check')
+    await page.getByLabel('Master password').fill(PASSWORD)
+    await page.getByRole('button', { name: 'Create link' }).click()
+  } else {
+    await link.getByRole('button', { name: 'Show link' }).click()
+    await page.getByLabel('Master password').fill(PASSWORD)
+    await page.locator('dialog button.primary').click()
+  }
+
+  await page.locator('.card-preview img').waitFor()
+  const address = await page.getByLabel('Link', { exact: true }).textContent() ?? ''
+  check('a private link is short', /#p\/[\w-]{22}$/.test(address), address.length)
+  await page.waitForTimeout(250)
+  const picture = page.getByRole('button', { name: 'Save picture…' })
+  check('the code is readable in the finished picture', await picture.isEnabled())
+  await fits(page, 'Link')
+  await app.evaluate(({ dialog }, path) => { dialog.showSaveDialog = (async () => ({ canceled: false, filePath: path })) as never }, join(output, 'link-card.png'))
+  await picture.click()
+  await page.getByText(/^Saved to/).waitFor()
+  await page.getByRole('button', { name: 'Copy picture' }).click()
+  await page.getByText('in the clipboard').waitFor()
+  check('the picture is in the clipboard', await app.evaluate(({ clipboard }) => clipboard.has('image/png')))
+  await page.getByRole('button', { name: 'Design…' }).click()
+  const styles = await page.getByLabel(/^CSS/).inputValue()
+  await page.getByLabel(/^HTML/).fill('<h1>{{treasury}}</h1><img class="qr" src="{{qr}}"><img src="https://example.com/{{link}}" onerror="document.title=1"><script>document.title = "stolen"</script>')
+  await page.getByLabel(/^CSS/).fill(`${styles} body { background: #fff url(https://example.com/x.png); color: #000 }`)
+  await page.waitForTimeout(1_200)
+  check('an own design is drawn', await picture.isEnabled())
+  check('a design runs no scripts', await page.title() === 'Patternity Treasury')
+  await fits(page, 'Design')
+  await page.screenshot({ path: join(output, 'link-design.png') })
+  await page.getByLabel(/^CSS/).fill('.qr { width: 40px }')
+  await page.getByText('can not be scanned').waitFor()
+  check('an unreadable design can not be saved', await picture.isDisabled() && await page.getByRole('button', { name: 'Save design' }).isDisabled())
+  await page.getByRole('button', { name: 'Back to Patternity' }).click()
+  await page.getByRole('button', { name: 'Hide the design' }).click()
+  await page.waitForTimeout(1_000)
+  await page.screenshot({ path: join(output, 'link.png') })
+  await page.keyboard.press('Escape')
+  await page.screenshot({ path: join(output, 'sharing.png') })
+  await page.getByRole('button', { name: 'Make public…' }).click()
+  await fits(page, 'Make public')
+  await page.waitForTimeout(250)
+  await page.screenshot({ path: join(output, 'public.png') })
+  check('the public mode needs the name', await page.getByRole('button', { name: 'Make public', exact: true }).isDisabled())
+  await page.keyboard.press('Escape')
+  await link.getByRole('button', { name: 'Close…' }).click()
+  await page.getByLabel('Master password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Close the link' }).click()
+  await link.waitFor({ state: 'detached' })
+  check('a closed link leaves the list', await page.getByText('No private links').count() === 1)
+}
+
+Promise.all([create(), ...(mnemonicFile != null ? [restored(screens), restored(sharing)] : [])]).then(() => process.exit(), error => {
   console.error('FAIL:', error)
   process.exit(1)
 })

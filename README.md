@@ -22,6 +22,7 @@ There is no server, no account and no telemetry.
 [Recovery](docs/RECOVERY.md) ·
 [Security](docs/SECURITY.md) ·
 [Architecture](docs/ARCHITECTURE.md) ·
+[Sharing](docs/SHARING.md) ·
 [Changelog](CHANGELOG.md)
 
 ![Overview of a testnet treasury](docs/images/overview.png)

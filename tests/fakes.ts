@@ -9,9 +9,10 @@ import { ExportController } from '../src/main/controllers/ExportController'
 import { MetadataController } from '../src/main/controllers/MetadataController'
 import { NameController } from '../src/main/controllers/NameController'
 import { PlatformController } from '../src/main/controllers/PlatformController'
+import { ShareController } from '../src/main/controllers/ShareController'
 import { TreasuryController } from '../src/main/controllers/TreasuryController'
 import type { AddressInfo, CoreSource, TxStatus } from '../src/main/services/CoreService'
-import { IDENTITY_KEYS, PlatformService, type NameState, type DocumentWrite, type PlatformDocument, type PlatformSigner, type PlatformSource } from '../src/main/services/PlatformService'
+import { IDENTITY_KEYS, PlatformService, type NameState, type DocumentWrite, type PlatformDocument, type PlatformSigner, type PlatformSource, type ShareDocument, type ShareQuery, type ShareWrite } from '../src/main/services/PlatformService'
 import { TreasuryContext, type ContextOptions } from '../src/main/TreasuryContext'
 import { CONTEST_FEE_CREDITS, isContested, normalizeLabel } from '../src/shared/dpns'
 import { DPNS_CONTRACT_ID } from '../src/main/constants'
@@ -20,6 +21,7 @@ import type { CoreTx, Utxo } from '../src/shared/types'
 /** Published BIP39 test vector, never use it for real funds */
 export const MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 export const PASSWORD = 'correct horse battery'
+export const SHARE_CONTRACT = 'GWSSAVFMjXx8HpQFaNJMqBV7MBgMK4br5UESsB4S31Ec'
 export const CONTRACT = '9K8UFDaARiFn61Fn4mdy8LhJdTvqvWBMcESXJgbvLCv'
 const FOREIGN = 'yjSvwyLB5X4dqQqVMPMu6UdrFpYZ3u9v5U'
 
@@ -156,6 +158,10 @@ export class FakePlatform implements PlatformSource {
   writes = 0
   registrations = 0
   documents: Array<PlatformDocument & { contractId: string, documentType: string }> = []
+  shares: ShareDocument[] = []
+  shareWrites = 0
+  /** Called before a write is checked, e.g. to be faster than the owner */
+  beforeShareWrite: ((write: ShareWrite) => void) | null = null
   identities = new Map<string, { hashes: string[], credits: bigint, nonce: bigint }>()
   names = new Map<string, { label: string, ownerId: string }>()
   contests = new Map<string, NonNullable<NameState['contest']>>()
@@ -211,6 +217,10 @@ export class FakePlatform implements PlatformSource {
       return this.nonces.get(`${identityId}/dpns`) ?? 0n
     }
 
+    if (contractId === SHARE_CONTRACT) {
+      return this.nonces.get(`${identityId}/${contractId}`) ?? 0n
+    }
+
     return this.identity(identityId).nonce
   }
 
@@ -258,6 +268,47 @@ export class FakePlatform implements PlatformSource {
     }
 
     return { documentId: this.documents.find(doc => doc.documentType === write.documentType && doc.ownerId === ownerId && doc.recordId === write.recordId)?.documentId as string }
+  }
+
+  async shareDocuments (contractId: string, query: ShareQuery): Promise<ShareDocument[]> {
+    this.check()
+
+    if (contractId !== SHARE_CONTRACT) {
+      throw new Error('Data Contract not found')
+    }
+
+    const equal = (a: Uint8Array | undefined, b: Uint8Array): boolean => a != null && Buffer.from(a).equals(b)
+
+    return structuredClone(this.shares.filter(({ documentType, ownerId, properties }) => 'ownerId' in query
+      ? documentType === query.documentType && ownerId === query.ownerId
+      : 'lookupId' in query ? equal(properties.lookupId, query.lookupId) : equal(properties.publicId, query.publicId)))
+  }
+
+  async writeShare (contractId: string, ownerId: string, write: ShareWrite, nonce: bigint, signer: PlatformSigner): Promise<{ documentId: string }> {
+    this.beforeShareWrite?.(write)
+    this.authorize(ownerId, nonce, signer, contractId)
+    const { documentType, properties, documentId, revision } = write
+    const text = (field: string, source: Record<string, Uint8Array>): string => Buffer.from(source[field]).toString('hex')
+    const [unique, second] = documentType === 'privateAccess' ? ['lookupId', 'lookupId'] : ['publicId', 'treasuryId']
+
+    if (this.shares.some(other => other.documentType === documentType && other.documentId !== documentId &&
+      (text(unique, other.properties) === text(unique, properties) || (other.ownerId === ownerId && text(second, other.properties) === text(second, properties))))) {
+      throw new Error('duplicate unique properties')
+    }
+
+    const target = this.shares.find(document => document.documentId === documentId)
+
+    if (documentId != null && (target?.ownerId !== ownerId || revision !== target.revision + 1)) {
+      throw new Error('document is not owned by the identity or has another revision')
+    }
+
+    const saved: ShareDocument = structuredClone({ documentType, properties, ownerId, revision, documentId: documentId ?? randomBytes(32).toString('hex') })
+    this.shares = [...this.shares.filter(document => document !== target), saved]
+    this.identity(ownerId).credits -= 1_000_000n
+    this.shareWrites++
+    this.lose()
+
+    return { documentId: saved.documentId }
   }
 
   async registerIdentity (keys: Uint8Array[]): Promise<string> {
@@ -370,6 +421,7 @@ export function createApp (chain: FakeChain, platformSource: FakePlatform, optio
     coreSource: () => chain,
     platformSource: () => platformSource,
     contractRegistry: { mainnet: null, testnet: CONTRACT },
+    shareContracts: { mainnet: null, testnet: SHARE_CONTRACT },
     ...options
   })
   const core = new CoreController(context)
@@ -382,6 +434,7 @@ export function createApp (chain: FakeChain, platformSource: FakePlatform, optio
     metadata: new MetadataController(context),
     platform,
     names: new NameController(context, platform),
+    share: new ShareController(context, platform),
     exports: new ExportController(context),
     get workspace () { return context.requireSession().workspace },
     get view () { return context.view(context.requireSession()) }

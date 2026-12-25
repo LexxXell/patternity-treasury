@@ -7,6 +7,8 @@
 | `pshenmic-dpp` | ISC | Platform protocol, native and WebAssembly |
 | `@noble/*`, `@scure/*` | MIT | Hashes, curves, BIP32, BIP39 |
 | `zod`, `qrcode`, `react`, `electron` | MIT | Validation, QR codes, interface, runtime |
+| `jsqr` | Apache-2.0 | Reads a finished QR picture back |
+| `buffer` | MIT | Byte arrays of the viewer |
 | Onest, JetBrains Mono (`@fontsource-variable/*`) | OFL-1.1 | Typefaces, bundled, nothing is loaded from the network |
 | Outlines of Lucide icons | ISC | Copied into `src/renderer/src/icons.tsx` |
 

@@ -10,7 +10,7 @@
    asks for the master password and repeats it.
 
 The identity, contract, projects, addresses, proposals and notes come from
-Platform, the balances and history from the chain.
+Platform, the balances and history from the chain. Private and public links come back too.
 
 What the phrase alone can not restore:
 

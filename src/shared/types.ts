@@ -12,6 +12,8 @@ export interface TreasuryData {
   derivationScheme: number
   ndkConfigVersion: number
   createdAt: number
+  /** Public key and chain code of the reserve, see ProjectData */
+  accountKey?: string
 }
 
 export interface ProjectData {
@@ -22,6 +24,11 @@ export interface ProjectData {
   accountIndex: number
   archived: boolean
   createdAt: number
+  /**
+   * Public key and chain code of the account in base64url, added when the treasury is
+   * shared. The holders of a link derive the addresses from it, the renderer never gets it
+   */
+  accountKey?: string
 }
 
 export interface AddressData {
@@ -210,7 +217,7 @@ export interface NameCheck {
   funding: bigint
 }
 
-export interface ProjectView extends ProjectData {
+export interface ProjectView extends Omit<ProjectData, 'accountKey'> {
   id: string
   totals: ScopeTotals
   addressCount: number
@@ -277,6 +284,34 @@ export interface PinView {
   left: bigint | null
 }
 
+/** publishing and closing wait for Platform */
+export type LinkState = 'publishing' | 'active' | 'closing'
+
+export interface LinkView {
+  id: string
+  label: string
+  createdAt: number
+  state: LinkState
+}
+
+/** Own look of the picture with the QR code */
+export interface CardDesign {
+  html: string
+  css: string
+}
+
+export interface SharingView {
+  /** false when the network has no contract for links */
+  available: boolean
+  links: LinkView[]
+  /** null until the public mode was used. The address stays the same after it is turned off and on */
+  public: { url: string, state: LinkState | 'off' } | null
+  /** null is the design of Patternity */
+  card: CardDesign | null
+  lastSync: number | null
+  lastError: string | null
+}
+
 export interface TreasuryView {
   network: Network
   fingerprint: string
@@ -313,6 +348,7 @@ export interface TreasuryView {
     pending: PendingView[]
     estimatedFee: bigint
   }
+  sharing: SharingView
   settings: Settings
 }
 

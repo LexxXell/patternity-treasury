@@ -86,6 +86,7 @@ describe('NDK', () => {
     expect(ndkDescriptor('metadata-encryption', 'mainnet')).toEqual({ ndk: 1, subject: 'app:patternity-treasury', purpose: 'metadata-encryption', profile: 'dash:mainnet', type: 'hkdf-sha256' })
     expect(ndk.fingerprint('metadata-encryption', 'mainnet')).toMatchInlineSnapshot(`"f767aac71503fafa"`)
     expect(ndk.fingerprint('record-index', 'mainnet')).toMatchInlineSnapshot(`"c4ef255b8b7a1611"`)
+    expect(ndk.fingerprint('share-management', 'mainnet')).toMatchInlineSnapshot(`"faf6c917f3e04378"`)
     expect(ndk.fingerprint('backup-encryption', 'mainnet')).toMatchInlineSnapshot(`"bd2e5e73bbcdf8e2"`)
   })
 
@@ -96,6 +97,7 @@ describe('NDK', () => {
       ndk.deriveKey(seed, 'metadata-encryption', 'mainnet', 2),
       ndk.deriveKey(seed, 'record-index', 'mainnet'),
       ndk.deriveKey(seed, 'backup-encryption', 'mainnet'),
+      ndk.deriveKey(seed, 'share-management', 'mainnet'),
       keys.identityKey(seed, 'mainnet', 0, 0),
       keys.identityKey(seed, 'mainnet', 0, 2),
       keys.privateKey(seed, 'mainnet', "m/44'/5'/0'/0/0"),

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { z } from 'zod'
 import type { Api, Channel, Input, Output, Reply } from '../shared/api'
-import { EXPLORER_TX, MAX_DUST_LIMIT } from '../shared/constants'
+import { EXPLORER_TX, MAX_DESIGN_LENGTH, MAX_DUST_LIMIT, MAX_LINK_LABEL, MAX_PICTURE_BYTES } from '../shared/constants'
 import { CoreController } from './controllers/CoreController'
 import { ExportController } from './controllers/ExportController'
 import { MetadataController } from './controllers/MetadataController'
@@ -54,6 +54,12 @@ export function isWebsite (value: string): boolean {
   }
 }
 
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+export function isPng (bytes: Uint8Array): boolean {
+  return bytes.length <= MAX_PICTURE_BYTES && PNG_SIGNATURE.equals(bytes.subarray(0, 8))
+}
+
 export function createRoutes (context: TreasuryContext, desktop: Desktop): Routes {
   const treasury = new TreasuryController(context)
   const metadata = new MetadataController(context)
@@ -61,7 +67,7 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
   const platform = new PlatformController(context, core)
   const names = new NameController(context, platform)
   const reports = new ExportController(context)
-  const share = new ShareController(context)
+  const share = new ShareController(context, platform)
   let descriptor: unknown = null
 
   const save = async (fileName: string, write: (path: string) => Promise<void>): Promise<{ path: string } | null> => {
@@ -122,7 +128,22 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
     'treasury.updateSettings': { schema: z.strictObject({ autoLockMinutes: z.int().min(1).max(240), hideOnLock: z.boolean(), dustLimit: z.bigint().min(0n).max(MAX_DUST_LIMIT) }), run: async settings => await treasury.updateSettings(settings) },
     'treasury.update': { schema: z.strictObject(project), run: async input => await treasury.updateTreasury(input) },
 
+    'share.create': { schema: z.strictObject({ label: z.string().trim().min(1, 'Name the link').max(MAX_LINK_LABEL), password }), run: async ({ label, password }) => await share.create(label, password) },
+    'share.reveal': { schema: z.strictObject({ id, password }), run: async ({ id, password }) => await share.reveal(id, password) },
+    'share.close': { schema: z.strictObject({ id, password }), run: async ({ id, password }) => await share.close(id, password) },
+    'share.setPublic': { schema: z.strictObject({ enabled: z.boolean(), password, confirmation: z.string().max(100) }), run: async input => await share.setPublic(input) },
+    'share.refresh': { schema: nothing, run: async () => await share.refresh() },
+    'share.retry': { schema: z.strictObject({ password }), run: async ({ password }) => await share.retry(password) },
     'share.viewLink': { schema: z.strictObject({ password }), run: async ({ password }) => await share.viewLink(password) },
+
+    'card.setDesign': {
+      schema: z.strictObject({ design: z.strictObject({ html: z.string(), css: z.string() }).refine(({ html, css }) => html.length + css.length <= MAX_DESIGN_LENGTH, 'The design is too long').nullable() }),
+      run: async ({ design }) => await share.setCardDesign(design)
+    },
+    'card.save': {
+      schema: z.strictObject({ kind: z.enum(['private', 'public']), png: z.instanceof(Uint8Array).refine(isPng, 'This is not a PNG picture') }),
+      run: async ({ kind, png }) => await save(`patternity-treasury-${kind}-link.png`, async path => await writeAtomic(path, png))
+    },
 
     'backup.pickDescriptor': {
       schema: nothing,
@@ -214,7 +235,16 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
     'send.retry': { schema: z.strictObject({ id }), run: async ({ id }) => await core.retrySend(id) },
     'send.discard': { schema: z.strictObject({ id }), run: async ({ id }) => await core.discardSend(id) },
 
-    'platform.discover': { schema: z.strictObject({ password }), run: async ({ password }) => await platform.discover(password) },
+    'platform.discover': {
+      schema: z.strictObject({ password }),
+      run: async ({ password }) => {
+        const found = await platform.discover(password)
+        // The links are a convenience here, the recovery of the records does not depend on them
+        await share.refresh().catch(() => {})
+
+        return found
+      }
+    },
     'platform.startEmpty': { schema: z.strictObject({ name }), run: async ({ name }) => await platform.startEmpty(name) },
     'platform.selectIdentity': { schema: z.strictObject({ identityId: identifier, password }), run: async ({ identityId, password }) => await platform.selectIdentity(identityId, password) },
     'platform.setContract': { schema: z.strictObject({ contractId: identifier }), run: async ({ contractId }) => await platform.setContract(contractId) },
@@ -235,7 +265,16 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
       }
     },
     'platform.pull': { schema: nothing, run: async () => await platform.pull() },
-    'platform.synchronize': { schema: nothing, run: async () => await platform.synchronize() }
+    'platform.synchronize': {
+      schema: nothing,
+      run: async () => {
+        await share.prepareRecords()
+        const result = await platform.synchronize()
+        await share.synchronize()
+
+        return result
+      }
+    }
   }
 }
 

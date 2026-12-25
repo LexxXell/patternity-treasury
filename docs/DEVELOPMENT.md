@@ -89,5 +89,5 @@ End of document.
 
 ```sh
 npm run build:viewer                                          # out/viewer, relative paths, works below any address
-npx tsx scripts/e2eViewer.ts <screenshots> <testnet phrase>   # a real testnet treasury, computer and phone
+npx tsx scripts/e2eViewer.ts <screenshots> <links.json>       # made by e2eShare.ts, see docs/SHARING.md
 ```

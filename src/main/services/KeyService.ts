@@ -1,5 +1,6 @@
 import { generateMnemonic, mnemonicToSeedSync, validateMnemonic } from '@scure/bip39'
 import { wordlist } from '@scure/bip39/wordlists/english.js'
+import { base64urlnopad } from '@scure/base'
 import { HDKey } from '@scure/bip32'
 import { utils as coreUtils } from 'dash-core-sdk'
 import { Base58Check } from 'dash-core-sdk/src/base58check.js'
@@ -7,7 +8,7 @@ import { KeyPairController } from 'dash-platform-sdk/src/keyPair/index.js'
 import { COIN_TYPE } from '../../shared/constants'
 import type { Branch, Network } from '../../shared/types'
 
-export const HD_VERSIONS = {
+const HD_VERSIONS = {
   mainnet: { private: 0x0488ade4, public: 0x0488b21e },
   testnet: { private: 0x04358394, public: 0x043587cf }
 }
@@ -72,6 +73,24 @@ export class KeyService {
 
   accountXpub (seed: Uint8Array, network: Network, account: number): string {
     return this.root(seed, network).derive(this.accountPath(network, account)).publicExtendedKey
+  }
+
+  /** The same in base64url: compressed public key(33) | chain code(32) */
+  accountKey (xpub: string, network: Network): string {
+    const { publicKey, chainCode } = this.accountPublicKey(xpub, network)
+
+    return base64urlnopad.encode(Uint8Array.from([...publicKey, ...chainCode]))
+  }
+
+  accountXpubOf (accountKey: string, network: Network): string {
+    const bytes = base64urlnopad.decode(accountKey)
+
+    return this.publicXpub(bytes.slice(0, 33), bytes.slice(33), network)
+  }
+
+  /** Depth 3 is the account level of BIP44, the serialization has no other use of it */
+  publicXpub (publicKey: Uint8Array, chainCode: Uint8Array, network: Network): string {
+    return new HDKey({ versions: HD_VERSIONS[network], publicKey, chainCode, depth: 3 }).publicExtendedKey
   }
 
   /** What an extended public key consists of, without its fixed parts */

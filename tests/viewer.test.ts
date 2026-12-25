@@ -1,6 +1,5 @@
 import { createCipheriv, createHash as nodeHash, createHmac as nodeHmac, randomBytes } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
-import { ShareController } from '../src/main/controllers/ShareController'
 import { decodeViewAccess, encodeViewAccess, uncoveredProjects } from '../src/shared/viewLink'
 import { createDecipheriv, createHash, createHmac } from '../src/viewer/nodeCrypto'
 import { freshApp, MNEMONIC, PASSWORD, registeredApp } from './fakes'
@@ -30,13 +29,13 @@ describe('View link', () => {
   })
 
   test('names the projects it does not cover, their money is not zero', () => {
-    expect(uncoveredProjects(access, [{ name: 'Old', accountIndex: 300 }])).toBeNull()
-    expect(uncoveredProjects(access, [{ name: 'Old', accountIndex: 300 }, { name: 'New', accountIndex: 301 }])).toMatch(/not shown or counted: New\./)
+    expect(uncoveredProjects(account => account === 300, [{ name: 'Old', accountIndex: 300 }])).toBeNull()
+    expect(uncoveredProjects(account => account === 300, [{ name: 'Old', accountIndex: 300 }, { name: 'New', accountIndex: 301 }])).toMatch(/not shown or counted: New\./)
   })
 
   test('needs published records', async () => {
     const { app } = await freshApp()
-    await expect(new ShareController(app.context).viewLink(PASSWORD)).rejects.toThrow(/Publish the records first/)
+    await expect(app.share.viewLink(PASSWORD)).rejects.toThrow(/Publish the records first/)
   })
 
   test('holds the keys that read, and none that signs', async () => {
@@ -44,7 +43,7 @@ describe('View link', () => {
     await app.metadata.createProject({ name: 'Shared', description: '', website: '' })
     await app.platform.unlock(PASSWORD)
     await app.platform.synchronize()
-    const share = new ShareController(app.context)
+    const { share } = app
     await expect(share.viewLink('wrong password')).rejects.toThrow(/Master password is wrong/)
     await expect(share.viewLink('2580')).rejects.toThrow(/not the PIN/)
     const link = decodeViewAccess(await share.viewLink(PASSWORD))

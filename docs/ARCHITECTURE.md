@@ -46,8 +46,8 @@ prepared while the phrase is available, therefore new projects and addresses nee
 no password.
 
 NDK-1 descriptors: subject `app:patternity-treasury`, type `hkdf-sha256`, profile
-`dash:mainnet` or `dash:testnet`, purpose `metadata-encryption`, `record-index` or
-`backup-encryption`. **They are frozen**: a changed byte makes published metadata
+`dash:mainnet` or `dash:testnet`, purpose `metadata-encryption`, `record-index`,
+`backup-encryption` or `share-management`. **They are frozen**: a changed byte makes published metadata
 unreadable. A test pins them.
 
 ## Data Contract
@@ -80,6 +80,8 @@ recovery descriptor, then an id typed by the user. The schema is compared before
 Registration: Platform page → Register, or `npm run contract:register`. Afterwards
 add the id to the registry and release a version, otherwise the recovery needs the
 descriptor.
+
+Links that open a treasury for reading have a contract of their own, see `docs/SHARING.md`.
 
 ## Synchronization
 

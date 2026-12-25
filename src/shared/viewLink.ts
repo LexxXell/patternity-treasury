@@ -92,10 +92,48 @@ export function decodeViewAccess (link: string): ViewAccess {
   }
 }
 
-/** Projects that are newer than the link. Their money is unknown to the viewer, not zero */
-export function uncoveredProjects (access: ViewAccess, projects: Array<{ name: string, accountIndex: number }>): string | null {
-  const known = new Set(access.accounts.map(({ account }) => account))
-  const missing = projects.filter(({ accountIndex }) => !known.has(accountIndex)).map(({ name }) => name)
+export const SECRET_BYTES = 16
+export const PUBLIC_ID_BYTES = 8
 
-  return missing.length > 0 ? `This link is older than some projects, their money is not shown or counted: ${missing.join(', ')}. Ask the owner for a new link.` : null
+export type ViewLink =
+  { kind: 'legacy', access: ViewAccess } |
+  { kind: 'private', secret: Uint8Array } |
+  { kind: 'public', publicId: Uint8Array }
+
+export const encodePrivateLink = (secret: Uint8Array): string => `p/${base64urlnopad.encode(secret)}`
+export const encodePublicLink = (publicId: Uint8Array): string => `u/${base64urlnopad.encode(publicId)}`
+
+/** Accepts the whole link or only the part after "#". Base64url never has a "/", so the forms can not be mixed up */
+export function parseViewLink (link: string): ViewLink {
+  const code = link.trim().replace(/^.*#/s, '')
+  const [, kind, value] = /^([a-z])\/(.*)$/s.exec(code) ?? []
+
+  if (kind == null) {
+    return { kind: 'legacy', access: decodeViewAccess(code) }
+  }
+
+  let bytes: Uint8Array
+
+  try {
+    bytes = base64urlnopad.decode(value)
+  } catch {
+    throw new Error('This is not a complete view link, copy it again')
+  }
+
+  if (kind === 'p' && bytes.length === SECRET_BYTES) {
+    return { kind: 'private', secret: bytes }
+  }
+
+  if (kind === 'u' && bytes.length === PUBLIC_ID_BYTES) {
+    return { kind: 'public', publicId: bytes }
+  }
+
+  throw new Error('This is not a complete view link, copy it again')
+}
+
+/** Projects without a known public key. Their money is unknown to the viewer, not zero */
+export function uncoveredProjects (known: (account: number) => boolean, projects: Array<{ name: string, accountIndex: number }>): string | null {
+  const missing = projects.filter(({ accountIndex }) => !known(accountIndex)).map(({ name }) => name)
+
+  return missing.length > 0 ? `The money of these projects is not shown or counted: ${missing.join(', ')}. The owner has to publish them again with a current version of the application.` : null
 }

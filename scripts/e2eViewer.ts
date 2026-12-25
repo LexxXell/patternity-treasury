@@ -1,21 +1,14 @@
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { chromium, type Page } from 'playwright-core'
-import { CoreController } from '../src/main/controllers/CoreController'
-import { PlatformController } from '../src/main/controllers/PlatformController'
-import { ShareController } from '../src/main/controllers/ShareController'
-import { TreasuryController } from '../src/main/controllers/TreasuryController'
-import { TreasuryContext } from '../src/main/TreasuryContext'
 
-// Opens the built viewer with a real link of a testnet treasury, on a computer and on a phone.
+// Opens the built viewer with every kind of link of a testnet treasury, on a computer and on a phone.
 //
-// Usage: npx tsx scripts/e2eViewer.ts <screenshots> <file with a testnet phrase> [address of a published viewer]
+// Usage: npx tsx scripts/e2eViewer.ts <screenshots> <links.json of e2eShare.ts> [address of a published viewer]
 
-const [output, mnemonicFile, published] = process.argv.slice(2)
-const PASSWORD = 'e2e test password'
+const [output, linksFile, published] = process.argv.slice(2)
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
 const BASE = '/'
 
@@ -27,41 +20,28 @@ function check (name: string, passed: boolean, details: unknown = ''): void {
   }
 }
 
-async function createLink (): Promise<{ code: string, balance: string, projects: string[] }> {
-  const root = mkdtempSync(join(tmpdir(), 'treasury-viewer-'))
-  const context = new TreasuryContext({ root })
-
-  try {
-    const core = new CoreController(context)
-    await new TreasuryController(context).restore({ network: 'testnet', mnemonic: readFileSync(mnemonicFile, 'utf8').trim(), passphrase: '', password: PASSWORD, descriptor: null })
-    await new PlatformController(context, core).discover(PASSWORD)
-    await core.refresh()
-    const view = context.view(context.requireSession())
-
-    return { code: (await new ShareController(context).viewLink(PASSWORD)).split('#')[1], balance: view.totals.balance.toString(), projects: view.projects.map(({ name }) => name) }
-  } finally {
-    context.close()
-    rmSync(root, { recursive: true, force: true })
-  }
-}
-
 async function visit (page: Page, url: string, name: string, expected: { balance: string, projects: string[] }): Promise<void> {
   const errors: string[] = []
   const hosts = new Set<string>()
   const leaked: string[] = []
-  const code = url.split('#')[1]
+  // The text of the link and the bytes it stands for
+  const code = url.split('#')[1].replace(/^[pu]\//, '')
+  const bytes = Buffer.from(code, 'base64url')
+  const secret = !url.includes('#u/')
   page.on('console', message => { if (message.type() === 'error') { errors.push(message.text()) } })
   page.on('pageerror', error => errors.push(error.message))
   page.on('request', request => {
     hosts.add(new URL(request.url()).host)
 
-    if (`${request.url()}${request.postData() ?? ''}${JSON.stringify(request.headers())}`.includes(code.slice(0, 60))) {
+    const sent = `${request.url()}${request.postData() ?? ''}${JSON.stringify(request.headers())}`
+
+    if (secret && (sent.includes(code.slice(0, 60)) || sent.includes(bytes.toString('hex')) || request.postDataBuffer()?.includes(bytes) === true)) {
       leaked.push(request.url())
     }
   })
   const start = Date.now()
   await page.goto(url)
-  await page.getByRole('navigation').waitFor({ state: 'attached', timeout: 60_000 })
+  await page.getByRole('navigation').waitFor({ state: 'attached', timeout: 40_000 })
   await page.locator('.hero .amount').waitFor()
   console.log(`${name}: loaded in ${Date.now() - start} ms, hosts: ${hosts.size}`)
   const amount = (await page.locator('.hero .amount .money').first().getAttribute('title') ?? '').replace(/\D/g, '').replace(/^0+/, '')
@@ -113,24 +93,33 @@ async function main (): Promise<void> {
   })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   const address = published ?? `http://127.0.0.1:${(server.address() as AddressInfo).port}${BASE}`
-  const expected = await createLink()
-  console.log(`Link of ${address.length + 1 + expected.code.length} characters`)
+  const links = JSON.parse(readFileSync(linksFile, 'utf8')) as Record<'privateUrl' | 'publicUrl' | 'closedUrl' | 'legacyUrl' | 'balance', string> & { projects: string[] }
+  const at = (url: string): string => `${address}#${url.split('#')[1]}`
   const browser = await chromium.launch({ channel: 'chrome', args: process.env.VIEWER_IP != null ? [`--host-resolver-rules=MAP ${new URL(address).hostname} ${process.env.VIEWER_IP}`] : [] })
 
   try {
     const empty = await browser.newPage({ viewport: { width: 390, height: 844 } })
     empty.setDefaultTimeout(10_000)
     await empty.goto(address)
-    await empty.getByLabel('Link').fill(expected.code.slice(0, -9))
+    await empty.getByLabel('Link').fill(links.privateUrl.slice(0, -4))
     await empty.getByRole('button', { name: 'Open' }).click()
     await empty.getByText('not a complete view link').waitFor()
     await empty.screenshot({ path: join(output, 'start.png') })
     check('a damaged link is explained', true)
+    await empty.getByLabel('Link').fill(links.closedUrl)
+    await empty.getByRole('button', { name: 'Open' }).click()
+    await empty.getByText('The owner closed this link').waitFor({ timeout: 20_000 })
+    check('a closed link is explained', true)
     await empty.close()
 
+    const computer = { viewport: { width: 1280, height: 860 } }
+    const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
+    const open = async (name: string, url: string, options: object): Promise<void> => await visit(await (await browser.newContext(options)).newPage(), at(url), name, links)
     await Promise.all([
-      visit(await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage(), `${address}#${expected.code}`, 'desktop', expected),
-      visit(await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })).newPage(), `${address}#${expected.code}`, 'phone', expected)
+      open('private-desktop', links.privateUrl, computer),
+      open('private-phone', links.privateUrl, phone),
+      open('public-phone', links.publicUrl, phone),
+      open('legacy-desktop', links.legacyUrl, computer)
     ])
   } finally {
     await browser.close()

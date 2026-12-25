@@ -5,12 +5,16 @@ import createDocumentTransition from 'dash-platform-sdk/src/documents/createStat
 import { type IdentityWASM, PrivateKeyWASM, IdentifierWASM, DataContractWASM, DocumentWASM, StateTransitionWASM, PrefundedVotingBalanceWASM } from 'pshenmic-dpp'
 import stringToIndexValueBytes from 'dash-platform-sdk/src/utils/stringToIndexValueBytes.js'
 import { CONTEST_FEE_CREDITS, isContested, normalizeLabel } from '../../shared/dpns'
-import schema from '../../shared/treasuryContract.json'
+import shareSchema from '../../shared/shareContract.json'
+import treasurySchema from '../../shared/treasuryContract.json'
 import type { Network } from '../../shared/types'
 import { DPNS_CONTRACT_ID, IDENTITY_GAP, IDENTITY_SCAN_LIMIT } from '../constants'
 import type { StoredProof } from './WorkspaceStore'
 
 export type DocumentType = 'treasury' | 'record'
+export type ContractKind = 'treasury' | 'share'
+
+const SCHEMAS: Record<ContractKind, object> = { treasury: treasurySchema, share: shareSchema }
 
 export interface PlatformDocument {
   documentId: string
@@ -32,6 +36,28 @@ export interface DocumentWrite {
   revision: number
 }
 
+export type ShareDocumentType = 'privateAccess' | 'publicAccess'
+
+/** Properties are byte arrays, an optional one is absent */
+export interface ShareDocument {
+  documentType: ShareDocumentType
+  documentId: string
+  ownerId: string
+  revision: number
+  properties: Record<string, Uint8Array>
+}
+
+export interface ShareWrite {
+  documentType: ShareDocumentType
+  properties: Record<string, Uint8Array>
+  /** null creates a document */
+  documentId: string | null
+  revision: number
+}
+
+/** At most one document by an id, all of them by their owner */
+export type ShareQuery = { lookupId: Uint8Array } | { publicId: Uint8Array } | { ownerId: string, documentType: ShareDocumentType }
+
 export interface PlatformSigner {
   keyId: number
   privateKey: Uint8Array
@@ -42,14 +68,16 @@ export interface PlatformSource {
   identityKeys: (identityId: string) => Promise<Array<{ keyId: number, publicKeyHash: string, purpose: string, securityLevel: string, disabled: boolean }>>
   balance: (identityId: string) => Promise<bigint>
   /** Throws when the contract does not exist or has another schema */
-  checkContract: (contractId: string) => Promise<void>
+  checkContract: (contractId: string, kind?: ContractKind) => Promise<void>
   treasuries: (contractId: string, ownerId: string) => Promise<PlatformDocument[]>
   records: (contractId: string, ownerId: string, treasuryId: string) => Promise<PlatformDocument[]>
   contractNonce: (identityId: string, contractId: string) => Promise<bigint>
   writeDocument: (contractId: string, ownerId: string, write: DocumentWrite, nonce: bigint, signer: PlatformSigner) => Promise<{ documentId: string }>
+  shareDocuments: (contractId: string, query: ShareQuery) => Promise<ShareDocument[]>
+  writeShare: (contractId: string, ownerId: string, write: ShareWrite, nonce: bigint, signer: PlatformSigner) => Promise<{ documentId: string }>
   registerIdentity: (keys: Uint8Array[], fundingKey: Uint8Array, proof: StoredProof, txid: string) => Promise<string>
   topUpIdentity: (identityId: string, fundingKey: Uint8Array, proof: StoredProof, txid: string) => Promise<void>
-  registerContract: (ownerId: string, signer: PlatformSigner) => Promise<string>
+  registerContract: (ownerId: string, signer: PlatformSigner, kind?: ContractKind) => Promise<string>
   coreChainLockedHeight: () => Promise<number>
   nameState: (label: string) => Promise<NameState>
   /** Labels as they were typed at the registration */
@@ -150,8 +178,8 @@ export class SdkPlatformSource implements PlatformSource {
     return await this.sdk.identities.getIdentityBalance(identityId)
   }
 
-  async checkContract (contractId: string): Promise<void> {
-    await this.contract(contractId)
+  async checkContract (contractId: string, kind?: ContractKind): Promise<void> {
+    await this.contract(contractId, kind)
   }
 
   async treasuries (contractId: string, ownerId: string): Promise<PlatformDocument[]> {
@@ -188,9 +216,51 @@ export class SdkPlatformSource implements PlatformSource {
       ? { schemaVersion: 1, treasuryId: hexToBytes(write.treasuryId), payload: write.payload }
       : { treasuryId: hexToBytes(write.treasuryId), recordId: hexToBytes(write.recordId), payload: write.payload }
 
+    return await this.writeAny(contractId, ownerId, write.documentType, properties, write, nonce, signer)
+  }
+
+  async shareDocuments (contractId: string, query: ShareQuery): Promise<ShareDocument[]> {
+    const contract = await this.contract(contractId, 'share')
+
+    if (!('ownerId' in query)) {
+      const [documentType, field, value]: [ShareDocumentType, string, Uint8Array] = 'lookupId' in query ? ['privateAccess', 'lookupId', query.lookupId] : ['publicAccess', 'publicId', query.publicId]
+      const found = await this.sdk.documents.query(contract, documentType, [[field, '==', value]], undefined, 1)
+
+      return found.map(document => this.toShareDocument(document, documentType))
+    }
+
+    const { documentType, ownerId } = query
+    const collected: ShareDocument[] = []
+    let last: IdentifierWASM | undefined
+
+    for (;;) {
+      const page: DocumentWASM[] = await this.sdk.documents.query(contract, documentType, [['$ownerId', '==', ownerId]],
+        [[documentType === 'privateAccess' ? 'lookupId' : 'treasuryId', 'asc']], QUERY_LIMIT, undefined, last)
+      collected.push(...page.map(document => this.toShareDocument(document, documentType)))
+
+      if (page.length < QUERY_LIMIT) {
+        return collected
+      }
+
+      last = page[page.length - 1].id
+    }
+  }
+
+  async writeShare (contractId: string, ownerId: string, write: ShareWrite, nonce: bigint, signer: PlatformSigner): Promise<{ documentId: string }> {
+    return await this.writeAny(contractId, ownerId, write.documentType, write.properties, write, nonce, signer)
+  }
+
+  private toShareDocument (document: DocumentWASM, documentType: ShareDocumentType): ShareDocument {
+    const properties = Object.entries(document.properties as Record<string, Uint8Array | null | undefined>)
+      .flatMap(([name, value]) => value != null ? [[name, Uint8Array.from(value)] as const] : [])
+
+    return { documentType, documentId: document.id.base58(), ownerId: document.ownerId.base58(), revision: Number(document.revision), properties: Object.fromEntries(properties) }
+  }
+
+  private async writeAny (contractId: string, ownerId: string, documentType: string, properties: Record<string, unknown>, write: { documentId: string | null, revision: number }, nonce: bigint, signer: PlatformSigner): Promise<{ documentId: string }> {
     // The replace transition increments the revision of the document it is made from
     const baseRevision = write.documentId == null ? write.revision : write.revision - 1
-    const document = createDocument(new IdentifierWASM(contractId), write.documentType, properties, new IdentifierWASM(ownerId), nonce,
+    const document = createDocument(new IdentifierWASM(contractId), documentType, properties as never, new IdentifierWASM(ownerId), nonce,
       BigInt(baseRevision), write.documentId ?? undefined, await this.sdk.node.getProtocolVersion())
     const transition = this.sdk.documents.createStateTransition(document, write.documentId == null ? 'create' : 'replace', { identityContractNonce: nonce })
 
@@ -239,9 +309,9 @@ export class SdkPlatformSource implements PlatformSource {
     await this.submit(transition, true)
   }
 
-  async registerContract (ownerId: string, signer: PlatformSigner): Promise<string> {
+  async registerContract (ownerId: string, signer: PlatformSigner, kind: ContractKind = 'treasury'): Promise<string> {
     const nonce = await this.sdk.identities.getIdentityNonce(ownerId) + 1n
-    const contract = this.sdk.dataContracts.create(ownerId, nonce, schema)
+    const contract = this.sdk.dataContracts.create(ownerId, nonce, SCHEMAS[kind])
     const transition = this.sdk.dataContracts.createStateTransition(contract, 'create', nonce)
 
     this.sign(transition, signer)
@@ -348,7 +418,7 @@ export class SdkPlatformSource implements PlatformSource {
 
   // Contracts of another network do not exist on this one, so the check also
   // protects from a mixed up network
-  private async contract (contractId: string): Promise<DataContractWASM> {
+  private async contract (contractId: string, kind: ContractKind = 'treasury'): Promise<DataContractWASM> {
     const cached = this.contracts.get(contractId)
 
     if (cached != null) {
@@ -357,8 +427,8 @@ export class SdkPlatformSource implements PlatformSource {
 
     const contract = await this.sdk.dataContracts.getDataContractByIdentifier(contractId)
 
-    if (canonical(contract.getSchemas()) !== canonical(schema)) {
-      throw new Error(`Data Contract ${contractId} is not a compatible treasury contract`)
+    if (canonical(contract.getSchemas()) !== canonical(SCHEMAS[kind])) {
+      throw new Error(`Data Contract ${contractId} is not a compatible ${kind} contract`)
     }
 
     this.contracts.set(contractId, contract)

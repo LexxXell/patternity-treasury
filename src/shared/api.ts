@@ -1,4 +1,4 @@
-import type { AddressData, AppState, IdentityCandidate, NameCheck, Network, ProjectData, ProposalData, SendPreview, Settings, TreasuryData, TxNoteData } from './types'
+import type { AddressData, AppState, CardDesign, IdentityCandidate, NameCheck, Network, ProjectData, ProposalData, SendPreview, Settings, TreasuryData, TxNoteData } from './types'
 
 export type Report = 'projects' | 'addresses' | 'balances' | 'transactions' | 'incoming' | 'dao' | 'expenses'
 
@@ -44,8 +44,23 @@ export interface Api {
   'treasury.updateSettings': (input: Settings) => void
   'treasury.update': (input: Pick<TreasuryData, 'name' | 'description' | 'website'>) => void
 
-  /** The only answer with keys, and they can only read. Asks for the master password, never the PIN */
+  /**
+   * Answers with links that open the treasury for reading. Whatever gives new access needs the
+   * master password, never the PIN
+   */
+  'share.create': (input: { label: string, password: string }) => string
+  'share.reveal': (input: { id: string, password: string }) => string
+  'share.close': (input: { id: string, password: string }) => void
+  /** The confirmation is the name of the treasury, only for turning it on */
+  'share.setPublic': (input: { enabled: boolean, password: string, confirmation: string }) => void
+  'share.refresh': (input: null) => void
+  'share.retry': (input: { password: string }) => void
+  /** The long link that needs no document on Platform */
   'share.viewLink': (input: { password: string }) => string
+
+  'card.setDesign': (input: { design: CardDesign | null }) => void
+  /** The picture is drawn by the renderer, the main process only writes a PNG to the chosen place */
+  'card.save': (input: { kind: 'private' | 'public', png: Uint8Array }) => { path: string } | null
 
   /** File operations return null when the user closed the file dialog */
   'backup.pickDescriptor': (input: null) => { name: string } | null

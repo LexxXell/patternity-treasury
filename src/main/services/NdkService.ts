@@ -8,7 +8,7 @@ import type { Network } from '../../shared/types'
  */
 const SUBJECT = 'app:patternity-treasury'
 
-export type NdkPurpose = 'metadata-encryption' | 'record-index' | 'backup-encryption'
+export type NdkPurpose = 'metadata-encryption' | 'record-index' | 'backup-encryption' | 'share-management'
 
 /** Descriptors are public, their exact bytes are part of the derivation */
 export function ndkDescriptor (purpose: NdkPurpose, network: Network, generation: number = 1): NdkDescriptor {

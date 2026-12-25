@@ -176,7 +176,7 @@ export function NewPassword (props: { password: string, repeated: string, onPass
 }
 
 /** The native dialog keeps the focus inside and the page behind it inactive */
-export function Modal (props: { title: ReactNode, name?: string, onClose: () => void, children: ReactNode, footer?: ReactNode, kind?: 'wide' | 'drawer', onSubmit?: () => void }) {
+export function Modal (props: { title: ReactNode, name?: string, onClose: () => void, children: ReactNode, footer?: ReactNode, kind?: 'wide' | 'drawer' | 'editor', onSubmit?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const submit = (event: FormEvent): void => {
     event.preventDefault()

@@ -3,7 +3,7 @@ import '@fontsource-variable/jetbrains-mono'
 import { Buffer } from 'buffer'
 import { StrictMode, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { decodeViewAccess } from '../shared/viewLink'
+import { parseViewLink } from '../shared/viewLink'
 import { App } from '../renderer/src/App'
 import { Field, Notice } from '../renderer/src/components'
 import { Icon } from '../renderer/src/icons'
@@ -27,11 +27,8 @@ function Viewer () {
     setFailure(null)
 
     try {
-      const access = decodeViewAccess(value)
       const { connect } = await import('./engine')
-      const { bridge, load } = await connect(access, forget)
-      await load(setStep)
-      window.treasury = bridge
+      window.treasury = await connect(value, forget, setStep)
       setReady(true)
     } catch (error) {
       setFailure((error as Error).message)
@@ -62,7 +59,7 @@ function Viewer () {
 
   const start = (): void => {
     try {
-      decodeViewAccess(typed)
+      parseViewLink(typed)
       setLink(typed)
     } catch (error) {
       setFailure((error as Error).message)
@@ -84,7 +81,7 @@ function Viewer () {
             : (
               <form className='card' onSubmit={event => { event.preventDefault(); start() }}>
                 <h2>Open a view link</h2>
-                <p className='soft'>The owner of a treasury makes the link in the application: Settings, Security, View link.</p>
+                <p className='soft'>The owner of a treasury makes the link in the application: Settings, Sharing.</p>
                 <Field label='Link'><textarea rows={3} autoComplete='off' spellCheck={false} value={typed} onChange={event => setTyped(event.target.value)} /></Field>
                 {failure != null && <Notice tone='bad'>{failure}</Notice>}
                 <Notice tone='info'>Never type a recovery phrase here. The viewer does not need it and can not send payments. The link is forgotten when the page closes.</Notice>

@@ -37,3 +37,14 @@ export const CONTRACT_REGISTRY: Record<Network, string | null> = {
   mainnet: null,
   testnet: '9K8UFDaARiFn61Fn4mdy8LhJdTvqvWBMcESXJgbvLCv'
 }
+
+/** Contract of the sharing links. Without one the network has only self-contained links */
+export const SHARE_CONTRACT_REGISTRY: Record<Network, string | null> = {
+  mainnet: null,
+  testnet: '5RotA633J3pP5bHZF5jccrA5v2Hc7syLaWpNT94Nv3s7'
+}
+
+export const MAX_LINK_LABEL = 40
+/** HTML and CSS of the picture together, enough for a logo inside */
+export const MAX_DESIGN_LENGTH = 200_000
+export const MAX_PICTURE_BYTES = 10_000_000

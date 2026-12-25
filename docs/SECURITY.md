@@ -50,13 +50,15 @@ This is a self-review, not an independent or professional audit.
 
 End of document.
 
-## View link
+## Sharing links
 
-A trial, available only on testnet. The link opens the treasury in the static viewer (`src/viewer`).
+A trial, available only on testnet. How it works: `docs/SHARING.md`.
 
-- **What it holds:** the key that decrypts the published records, the identifiers of the identity, contract and treasury, and the public keys of the accounts. No recovery phrase, no private key: a payment can not be made from it.
-- **What it reveals:** every project, balance, note and address, including new ones. There is no way to revoke it, because the same key encrypts the old and the new records.
-- **Who gets it:** the access is behind `#`, a part of the address that a browser does not send to a server. The viewer removes it from the address bar and keeps it only in memory. The link itself still stays where it was sent: in a chat, in the clipboard, in the history of a scanner.
-- **What has to be trusted:** the host of the viewer. Someone who replaces the page can read every link that is opened there. The Content Security Policy allows connections to any https host, because the nodes of Dash Platform are plain addresses that change.
-- **What others see:** Dashscan sees the addresses that are requested, like from the application, and the IP address of the reader.
-- **A known property of BIP32:** the public keys of an account together with one private key of its addresses give all private keys of that account. The application never exports the private keys of single addresses.
+- **What a link gives:** reading of the whole treasury, every project, balance, note and address, also new ones. No link and no document holds a recovery phrase or a private key, so nobody can pay with them.
+- **Closing is not revoking.** A closed link stops opening. Whoever opened it before may have kept the metadata key and the public keys, and reads also the records published later. The same is true for the public mode.
+- **Private links are secrets.** The part after `#` is not sent to a server. The viewer removes it from the address bar and keeps it only in memory. It stays where it was sent: a chat, the clipboard, a saved picture, the history of a scanner.
+- **The host of the viewer has to be trusted.** Someone who replaces the page can read every private link opened there. The Content Security Policy allows connections to any https host, because the nodes of Dash Platform are plain addresses that change.
+- **What everyone sees even with private links only:** that this identity has links, how many, how many were closed, and the blocks in which they changed. The names of the links and the treasury behind them stay encrypted. Dashscan sees the requested addresses and the IP address of the reader, a node of Platform sees which document was asked for.
+- **Public keys and one leaked key:** projects use non-hardened BIP44 addresses below the account. The public key and chain code of an account together with the private key of a single address give all private keys of this account. The damage ends there: accounts are hardened, so other projects and the recovery phrase are safe. The application never shows or exports private keys of addresses.
+- **Designs of the picture** are drawn as an image. Scripts do not run there and nothing is loaded from outside, so a design from somebody else can not send the link away. The finished picture is read back before it can be saved.
+- **Metadata key rotation is not implemented.** It would republish every record with a new key, older versions could not read them, and the public keys that were shown stay known. After an unwanted disclosure move the funds to a treasury with a new phrase.
