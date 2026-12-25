@@ -5,7 +5,7 @@
 - **Vault**: scrypt (N=2^17, r=8, p=1), AES-256-GCM, versioned. The phrase opens only with the master password.
 - **Watch-only**: the workspace key opens names, xpubs, metadata keys and history. It can not sign payments or transitions.
 - **Unlocked Platform**: one identity key is in memory, it can not transfer credits. Payments and top ups ask for the password each time.
-- **Local files** are readable only by the user: mode 0600 on Linux, the access rules of the user profile on Windows.
+- **Local files** are readable only by the user: mode 0600 on Linux and macOS, the access rules of the user profile on Windows.
 - **Sign-in screen**: `local.json` keeps the time of the last opening and, only if you set it, a name of the treasury. It is not encrypted, because it is shown before the password.
 - **Removal** deletes the local files of a closed treasury after its code is typed. The disk may keep traces of the encrypted files.
 - **Dust filter**: a coin below 0.0001 DASH (adjustable) that came from a stranger is never chosen for a payment, an identity or a name, and is not in the balance. Otherwise spending it would link addresses and projects on the public chain. Own transfers and change are not affected. The limit is local, so it is the default again after a recovery from the phrase.
@@ -35,5 +35,5 @@ This is a self-review, not an independent or professional audit.
 - A DPNS name is public together with the identity of its project. If the reserve pays for several names, the chain shows that they are related.
 - Dashscan sees the addresses and the IP address, and can hide transactions. It can not make the wallet sign wrong amounts.
 - The master password does not protect against rollback of local files to an older copy.
-- The packages are not signed.
+- The packages have no publisher certificate. The macOS one has only an ad-hoc signature. Compare the files with `SHA256SUMS`.
 - No support of hardware wallets or multisig.

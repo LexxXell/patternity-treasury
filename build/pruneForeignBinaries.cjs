@@ -6,7 +6,7 @@ const { Arch } = require('builder-util')
 // Adapted from Dash Desktop Wallet (MIT, pshenmic).
 module.exports = async function pruneForeignBinaries (context) {
   const prefix = { x64: 'x86_64', arm64: 'aarch64' }[Arch[context.arch]]
-  const suffixes = { win32: ['pc-windows-msvc'], linux: ['unknown-linux-gnu', 'unknown-linux-musl'] }[context.electronPlatformName]
+  const suffixes = { win32: ['pc-windows-msvc'], darwin: ['apple-darwin'], linux: ['unknown-linux-gnu', 'unknown-linux-musl'] }[context.electronPlatformName]
 
   if (prefix == null || suffixes == null) {
     throw new Error('No native library for this target')

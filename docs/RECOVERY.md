@@ -35,7 +35,13 @@ Import of a metadata backup only adds absent records.
 
 ## Local files
 
-Linux: `~/.config/Patternity Treasury/data/treasuries/<network>-<fingerprint>/`
+`data/treasuries/<network>-<fingerprint>/` in the directory of the application:
+
+- Linux: `~/.config/Patternity Treasury/`
+- Windows: `%APPDATA%\Patternity Treasury\`
+- macOS: `~/Library/Application Support/Patternity Treasury/`
+
+Files
 
 - `vault.json`: encrypted phrase, passphrase and workspace key
 - `workspace.enc`: encrypted cache, xpubs, records, unfinished payments

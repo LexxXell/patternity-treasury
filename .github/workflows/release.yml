@@ -17,6 +17,8 @@ jobs:
             target: win
           - os: ubuntu-latest
             target: linux
+          - os: macos-latest
+            target: mac
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -46,6 +48,25 @@ jobs:
           Stop-Process -Id $app.Id -Force
           if ($page.title -ne 'Patternity Treasury' -or -not $page.url.StartsWith('app://treasury/')) { throw 'The packaged application did not open its window' }
           Write-Host "Opened $($page.url)"
+      - name: Start the packaged applications for Apple Silicon and Intel
+        if: matrix.target == 'mac'
+        run: |
+          for dir in mac-arm64 mac; do
+            app="dist/$dir/Patternity Treasury.app"
+            codesign --verify --deep --strict "$app"
+            "$app/Contents/MacOS/Patternity Treasury" --remote-debugging-port=9377 --user-data-dir="$RUNNER_TEMP/$dir" > "$dir.log" 2>&1 &
+            pid=$!
+            opened=
+            for attempt in $(seq 60); do
+              sleep 1
+              if curl -s http://127.0.0.1:9377/json | grep -q '"url": "app://treasury/'; then opened=yes; break; fi
+            done
+            kill $pid; wait $pid || true
+            cat "$dir.log"
+            test -n "$opened"
+            grep -q 'running on native dpp' "$dir.log"
+            echo "Opened $dir"
+          done
       - uses: actions/upload-artifact@v5
         if: always()
         with:
@@ -58,6 +79,7 @@ jobs:
             dist/*.exe
             dist/*.AppImage
             dist/*.deb
+            dist/*.dmg
           if-no-files-found: error
 
   release:
@@ -80,4 +102,5 @@ jobs:
             Preview for trying out on testnet. It had no independent audit, do not keep significant funds in it.
 
             - Windows: `*-setup.exe`. The installer is not signed, so SmartScreen warns about an unknown publisher.
+            - macOS: `*-mac-arm64.dmg` for Apple Silicon (M1 and newer), `*-mac-x64.dmg` for Intel. Apple did not check the application: after the first refusal allow it in System Settings, Privacy & Security, Open Anyway.
             - Linux: AppImage or deb.

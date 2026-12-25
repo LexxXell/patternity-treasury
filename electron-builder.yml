@@ -36,3 +36,12 @@ win:
     - target: nsis
       arch: x64
   artifactName: ${name}-${version}-${arch}-setup.${ext}
+mac:
+  icon: resources/icon.png
+  category: public.app-category.finance
+  # Ad-hoc signature: there is no Apple certificate, and Apple Silicon starts no unsigned code
+  identity: '-'
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  artifactName: ${name}-${version}-mac-${arch}.${ext}

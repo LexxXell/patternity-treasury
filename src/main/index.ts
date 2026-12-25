@@ -108,7 +108,8 @@ app.on('window-all-closed', () => app.quit())
 if (app.requestSingleInstanceLock()) {
   void app.whenReady().then(() => {
     if (devUrl == null) {
-      Menu.setApplicationMenu(null)
+      // On macOS the shortcuts for copy, paste and quit exist only through the menu
+      Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null)
     }
 
     serveRenderer(join(import.meta.dirname, '../renderer'))

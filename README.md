@@ -22,7 +22,7 @@ npm run dev          # development
 npm run build:linux  # AppImage and deb in dist/
 ```
 
-Packages for Windows and Linux are built by `.github/workflows/release.yml` from a
+Packages for Windows, macOS and Linux are built by `.github/workflows/release.yml` from a
 tag `v*` and attached to the release.
 
 ## Checks
