@@ -17,7 +17,7 @@ import { TreasuryContext } from '../src/main/TreasuryContext'
 const [output, mnemonicFile] = process.argv.slice(2)
 const PASSWORD = 'e2e test password'
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
-const BASE = '/patternity-treasury-viewer/'
+const BASE = '/'
 
 function check (name: string, passed: boolean, details: unknown = ''): void {
   console.log(`${passed ? 'SUCCESS' : 'FAIL'}: ${name}`, passed ? '' : details)
@@ -101,7 +101,7 @@ async function main (): Promise<void> {
   const root = resolve('out/viewer')
   const server = createServer((request, response) => {
     const path = new URL(request.url ?? '/', 'http://localhost').pathname
-    const file = join(root, path === BASE ? 'index.html' : path.replace(BASE, ''))
+    const file = join(root, path === BASE ? 'index.html' : path.slice(1))
 
     if (!path.startsWith(BASE) || !file.startsWith(root) || !existsSync(file)) {
       response.writeHead(404).end()
