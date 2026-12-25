@@ -87,7 +87,7 @@ export class SyncService {
   }
 
   estimateFee (record: LocalRecord): bigint {
-    const size = BigInt(Math.ceil((JSON.stringify({ k: record.kind, d: record.data }).length + 4) / 64) * 64 + 30)
+    const size = BigInt(Math.ceil((Buffer.byteLength(JSON.stringify({ k: record.kind, d: record.data })) + 4) / 64) * 64 + 30)
 
     return (record.documentId == null ? CREATE_BASE : UPDATE_BASE) + size * CREDITS_PER_BYTE
   }

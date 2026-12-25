@@ -131,9 +131,14 @@ export function parseViewLink (link: string): ViewLink {
   throw new Error('This is not a complete view link, copy it again')
 }
 
-/** Projects without a known public key. Their money is unknown to the viewer, not zero */
-export function uncoveredProjects (known: (account: number) => boolean, projects: Array<{ name: string, accountIndex: number }>): string | null {
+/** Projects without a known public key. Their money is unknown, not zero */
+export function uncoveredProjects (known: (account: number) => boolean, projects: Array<{ name: string, accountIndex: number }>, readOnly: boolean = true): string | null {
   const missing = projects.filter(({ accountIndex }) => !known(accountIndex)).map(({ name }) => name)
 
-  return missing.length > 0 ? `The money of these projects is not shown or counted: ${missing.join(', ')}. The owner has to publish them again with a current version of the application.` : null
+  if (missing.length === 0) {
+    return null
+  }
+
+  return `The money of these projects is not shown or counted: ${missing.join(', ')}. ` +
+    (readOnly ? 'The owner has to publish them again with a current version of the application.' : 'Unlock signing on the Platform page once, then refresh.')
 }

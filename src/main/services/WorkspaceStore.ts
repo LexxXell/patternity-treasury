@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { chmod, mkdir, open as openFile, readFile, readdir, rename, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { DEFAULT_DUST_LIMIT } from '../../shared/constants'
 import type { AssetLockStatus, CardDesign, CoreTx, LinkState, LocalRecord, Network, ProjectIdentity, SendStatus, Settings, Utxo } from '../../shared/types'
 import { open, seal, type PinRecord, type VaultFile } from './VaultService'
@@ -73,6 +73,8 @@ export interface Sharing {
   /** Opens the notes of the owner. Comes from the recovery phrase, null in a workspace of an earlier version */
   key: string | null
   links: StoredLink[]
+  /** Ids of links closed here. A node behind the network still returns them as open */
+  closed?: string[]
   public: StoredPublicLink | null
   /** Only on this computer */
   card: CardDesign | null
@@ -147,6 +149,19 @@ export function deserialize<T> (text: string): T {
   }) as T
 }
 
+/** Without it a power loss may undo the rename. Windows can not open a directory, its file system keeps the order */
+async function syncDirectory (path: string): Promise<void> {
+  const directory = await openFile(path, 'r').catch(() => null)
+
+  try {
+    await directory?.sync()
+  } catch {
+    // Some file systems refuse it, the file itself is already on the disk
+  } finally {
+    await directory?.close()
+  }
+}
+
 /** Write to a temporary file, flush it to the disk, then replace the target */
 export async function writeAtomic (path: string, data: string | Uint8Array): Promise<void> {
   // A random name opened exclusively can not be a prepared symbolic link
@@ -158,6 +173,7 @@ export async function writeAtomic (path: string, data: string | Uint8Array): Pro
     await file.sync()
     await file.close()
     await rename(temporary, path)
+    await syncDirectory(dirname(path))
   } catch (error) {
     await file.close().catch(() => {})
     await rm(temporary, { force: true })

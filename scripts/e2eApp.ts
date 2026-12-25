@@ -416,7 +416,9 @@ async function sharing (app: ElectronApplication, page: Page): Promise<void> {
   await page.getByLabel('Master password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Close the link' }).click()
   await link.waitFor({ state: 'detached' })
-  check('a closed link leaves the list', await page.getByText('No private links').count() === 1)
+  await page.waitForTimeout(1_000)
+  // Other links of this treasury stay
+  check('a closed link leaves the list', await link.count() === 0)
 }
 
 Promise.all([create(), ...(mnemonicFile != null ? [restored(screens), restored(sharing)] : [])]).then(() => process.exit(), error => {

@@ -21,9 +21,38 @@ recovery phrase.
 - **Renderer**: sandbox, context isolation, no Node.js, no network (`connect-src 'none'`), no navigation, windows or permissions. Files are chosen by the main process, the renderer never names a path.
 - **Payments**: inputs are compared with their previous transactions before signing. The signed bytes are saved before the broadcast, and an uncertain result repeats only these bytes.
 
-## Audit by the author, 2026-12-25
+## Audits by the author
 
-This is a self-review, not an independent or professional audit.
+These are self-reviews, not independent or professional audits.
+
+### 2026-12-26, before the release with sharing
+
+Every file of the main process, the viewer and the release build was read, and the window
+where it touches money, links or passwords. Each problem below was first reproduced by a
+test (`tests/audit.test.ts`), then fixed. None of them could send money to a wrong place or
+reveal a key.
+
+| Found | State |
+|---|---|
+| After a recovery the money of projects beyond the first 23 was missing without a warning until signing was unlocked | fixed, test |
+| The same in another installation after somebody added such a project | warning, test |
+| A long text, 2000 Cyrillic letters for example, was accepted but Platform can not store it. It then held back the publishing of all other changes | refused when it is saved, test |
+| A payment with such a note failed after the signature | refused before it, test |
+| A payment accepted by a node and dropped later kept its coins reserved, without a way to repeat it | shown as unknown after 15 minutes, can be resent, test |
+| A closed link looked open again when a node was behind the network | fixed, test |
+| A refresh during the funding of an identity could move the index of change addresses back | fixed, test |
+| A data source that repeats a coin doubled the balance | refused, test |
+| A malformed record could leave an empty window | checked and reported, test. The window now shows errors instead of closing its content |
+| The release workflow used actions by a movable tag | pinned to commits |
+| A power loss right after a payment could undo the last write of the file | the directory is flushed too |
+
+Known and accepted:
+
+- `npm audit`: 0 advisories in runtime packages. Those in the tools that build the packages stay, their fix needs a downgrade of electron-builder.
+- A payment discarded by hand can still be confirmed if a node kept it and hid it from both sources. Discard only when you do not want to pay any more, otherwise resend.
+- When a project record can not be read, its account number is unknown and may be offered again. Platform refuses the second record, so solve the shown error before you add projects.
+
+### 2026-12-25
 
 | Found | State |
 |---|---|
@@ -35,12 +64,26 @@ This is a self-review, not an independent or professional audit.
 | Coins of a funding rejected by the network stayed reserved | fixed, test |
 | `npm audit`: 0 advisories in runtime packages, 8 in build tools (1 high, `tar`) | accepted, the tools are not packaged |
 
+## Sharing links
+
+A trial, available only on testnet. How it works: `docs/SHARING.md`.
+
+- **What a link gives:** reading of the whole treasury, every project, balance, note and address, also new ones. No link and no document holds a recovery phrase or a private key, so nobody can pay with them.
+- **Closing is not revoking.** A closed link stops opening. Whoever opened it before may have kept the metadata key and the public keys, and reads also the records published later. The same is true for the public mode.
+- **Private links are secrets.** The part after `#` is not sent to a server. The viewer removes it from the address bar and keeps it only in memory. It stays where it was sent: a chat, the clipboard, a saved picture, the history of a scanner. The history of the browser may keep it too, also on other devices when it is synchronized.
+- **The host of the viewer has to be trusted.** Someone who replaces the page can read every private link opened there. The Content Security Policy allows connections to any https host, because the nodes of Dash Platform are plain addresses that change.
+- **What everyone sees even with private links only:** that this identity has links, how many, how many were closed, and the blocks in which they changed. The names of the links and the treasury behind them stay encrypted. Dashscan sees the requested addresses and the IP address of the reader, a node of Platform sees which document was asked for.
+- **Public keys and one leaked key:** projects use non-hardened BIP44 addresses below the account. The public key and chain code of an account together with the private key of a single address give all private keys of this account. The damage ends there: accounts are hardened, so other projects and the recovery phrase are safe. The application never shows or exports private keys of addresses.
+- **Designs of the picture** are drawn as an image. Scripts do not run there and nothing is loaded from outside, so a design from somebody else can not send the link away. The finished picture is read back before it can be saved.
+- **Metadata key rotation is not implemented.** It would republish every record with a new key, older versions could not read them, and the public keys that were shown stay known. After an unwanted disclosure move the funds to a treasury with a new phrase.
+
 ## Limits
 
 - The phrase and passwords pass through the window while you type or read them. JavaScript strings can not be wiped reliably, so they may stay in memory or swap for a while.
 - Malware running as your user can read the screen and the keyboard. No local wallet prevents it.
 - The number and time of records, their size in steps of 64 bytes, and the identity are public. The identity was funded by a public transaction, so it can be linked to the treasury.
 - A DPNS name is public together with the identity of its project. If the reserve pays for several names, the chain shows that they are related.
+- **Proofs of Platform rest on the public keys of its quorums.** The SDK asks `platform-explorer.pshenmic.dev` for them, and `quorums.<network>.networks.dash.org` when it does not answer. Whoever controls this service and the answering node could forge or hide documents. They can not read or forge encrypted records without the metadata key, and can not sign payments. For a public treasury this key is public.
 - Dashscan sees the addresses and the IP address, and can hide transactions. It can not make the wallet sign wrong amounts.
 - The master password does not protect against rollback of local files to an older copy.
 - The packages have no publisher certificate. The macOS one has only an ad-hoc signature. Compare the files with `SHA256SUMS`.
@@ -49,16 +92,3 @@ This is a self-review, not an independent or professional audit.
 ---
 
 End of document.
-
-## Sharing links
-
-A trial, available only on testnet. How it works: `docs/SHARING.md`.
-
-- **What a link gives:** reading of the whole treasury, every project, balance, note and address, also new ones. No link and no document holds a recovery phrase or a private key, so nobody can pay with them.
-- **Closing is not revoking.** A closed link stops opening. Whoever opened it before may have kept the metadata key and the public keys, and reads also the records published later. The same is true for the public mode.
-- **Private links are secrets.** The part after `#` is not sent to a server. The viewer removes it from the address bar and keeps it only in memory. It stays where it was sent: a chat, the clipboard, a saved picture, the history of a scanner.
-- **The host of the viewer has to be trusted.** Someone who replaces the page can read every private link opened there. The Content Security Policy allows connections to any https host, because the nodes of Dash Platform are plain addresses that change.
-- **What everyone sees even with private links only:** that this identity has links, how many, how many were closed, and the blocks in which they changed. The names of the links and the treasury behind them stay encrypted. Dashscan sees the requested addresses and the IP address of the reader, a node of Platform sees which document was asked for.
-- **Public keys and one leaked key:** projects use non-hardened BIP44 addresses below the account. The public key and chain code of an account together with the private key of a single address give all private keys of this account. The damage ends there: accounts are hardened, so other projects and the recovery phrase are safe. The application never shows or exports private keys of addresses.
-- **Designs of the picture** are drawn as an image. Scripts do not run there and nothing is loaded from outside, so a design from somebody else can not send the link away. The finished picture is read back before it can be saved.
-- **Metadata key rotation is not implemented.** It would republish every record with a new key, older versions could not read them, and the public keys that were shown stay known. After an unwanted disclosure move the funds to a treasury with a new phrase.

@@ -1,6 +1,5 @@
 import type { Bridge, Channel, Input, Reply } from '../shared/api'
 import { EXPLORER_TX } from '../shared/constants'
-import { uncoveredProjects } from '../shared/viewLink'
 import { CoreController } from '../main/controllers/CoreController'
 import { ExportController } from '../main/controllers/ExportController'
 import { PlatformController } from '../main/controllers/PlatformController'
@@ -29,11 +28,6 @@ export async function connect (link: string, onClose: () => void, onStep: (text:
   const core = new CoreController(context)
   const platform = new PlatformController(context, core)
   const reports = new ExportController(context)
-  const balances = async (): Promise<void> => {
-    await core.refresh()
-    const uncovered = uncoveredProjects(account => workspace.xpubs[account] != null, context.recordsOf(workspace, 'project').map(({ data }) => data))
-    workspace.core.warning = [workspace.core.warning, uncovered].filter(text => text != null).join(' ') || null
-  }
   const refresh = async (): Promise<void> => {
     if (Date.now() - (workspace.core.lastSync ?? 0) < FRESH_MS) {
       return
@@ -41,7 +35,7 @@ export async function connect (link: string, onClose: () => void, onStep: (text:
 
     // Balances stay useful without the names, the view shows what is missing
     await loadRecords(context, platform).catch(() => {})
-    await balances()
+    await core.refresh()
   }
 
   const routes: { [K in Channel]?: (input: Input<K>) => unknown } = {
@@ -69,7 +63,7 @@ export async function connect (link: string, onClose: () => void, onStep: (text:
   onStep('Reading the encrypted records from Dash Platform…')
   await loadRecords(context, platform)
   onStep('Reading balances and history…')
-  await balances()
+  await core.refresh()
 
   return {
     invoke: async (channel, input) => {

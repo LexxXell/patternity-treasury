@@ -96,6 +96,10 @@ export class TreasuryContext {
     return this.cached(this.platformSources, network, this.options.platformSource ?? (network => new SdkPlatformSource(network)))
   }
 
+  get readOnly (): boolean {
+    return this.options.readOnly === true
+  }
+
   requireSession (): Session {
     if (this.session == null) {
       throw new Error('Treasury is closed')
@@ -254,6 +258,7 @@ export class TreasuryContext {
   /** Creates or updates a record and queues it for the synchronization */
   putRecord<K extends RecordKind> (workspace: Workspace, kind: K, id: string, data: RecordDataMap[K]): void {
     const current = this.record(workspace, kind, id)
+    this.cipher.assertFits(kind, data)
 
     if (current?.conflict != null) {
       throw new Error('Resolve the conflict of this record first')
@@ -367,7 +372,7 @@ export class TreasuryContext {
       fingerprint: workspace.fingerprint,
       treasury: this.withoutKey(this.record(workspace, 'treasury', workspace.treasuryId)?.data ?? EMPTY_TREASURY),
       treasuryId: workspace.treasuryId,
-      readOnly: this.options.readOnly === true,
+      readOnly: this.readOnly,
       platformUnlocked: session.signer != null,
       pin: this.pinView(session),
       recovery: workspace.recovery,
@@ -454,7 +459,10 @@ export class TreasuryContext {
       used: workspace.core.addresses[data.address] != null
     })
 
-    const known = this.recordsOf(workspace, 'address').map(({ id, data, dirty, conflict }) => toView(id, data, dirty, conflict != null))
+    const known = this.recordsOf(workspace, 'address')
+      // Checked again here: when a record arrives, the keys of its account may not be known yet
+      .filter(({ data }) => workspace.xpubs[data.accountIndex] == null || this.derive(workspace, data.accountIndex, data.branch, data.index) === data.address)
+      .map(({ id, data, dirty, conflict }) => toView(id, data, dirty, conflict != null))
     const described = new Set(known.map(({ address }) => address))
 
     // Used on the chain, but nobody described them

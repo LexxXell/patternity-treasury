@@ -138,7 +138,7 @@ describe('Metadata payload', () => {
     expect(() => cipher.decrypt(key, context, damaged)).toThrow(/can not be decrypted/)
     expect(() => cipher.decrypt(ndk.deriveKey(seed, 'record-index', 'testnet'), context, payload)).toThrow(/can not be decrypted/)
     expect(() => cipher.decrypt(key, context, Uint8Array.from([9, ...payload.slice(1)]))).toThrow(/version 9/)
-    expect(() => cipher.encrypt(key, context, 'txNote', { ...data, note: 'x'.repeat(5000) })).toThrow(/too large/)
+    expect(() => cipher.encrypt(key, context, 'txNote', { ...data, note: 'x'.repeat(5000) })).toThrow(/too long/)
   })
 })
 

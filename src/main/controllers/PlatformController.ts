@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { Transaction } from 'dash-core-sdk'
 import type { CoinSource } from '../../shared/api'
 import type { IdentityCandidate } from '../../shared/types'
-import { LOCK_POLL_MS, LOCK_TIMEOUT_MS, MIN_LOCK, XPUB_POOL } from '../constants'
+import { ACCOUNT_GAP, LOCK_POLL_MS, LOCK_TIMEOUT_MS, MIN_LOCK, XPUB_POOL } from '../constants'
 import { mapLimit } from '../services/CoreService'
 import { IDENTITY_KEYS, type PlatformDocument } from '../services/PlatformService'
 import type { RemoteRecord } from '../services/SyncService'
@@ -42,6 +42,7 @@ export class PlatformController {
       } else if (withTreasury.length === 1) {
         workspace.identity = { id: withTreasury[0].identityId, index: withTreasury[0].index }
         await this.pull()
+        await this.prepareAccounts(session, password)
         workspace.recovery = { complete: true, message: null }
         await this.findProjectIdentities(session, password)
       } else if (workspace.contractId == null && candidates.length > 0 && !workspace.recovery.complete) {
@@ -97,6 +98,8 @@ export class PlatformController {
         .some(document => document.treasuryId === workspace.treasuryId)
       await this.pull()
 
+      await this.prepareAccounts(session, password)
+
       if (hasTreasury) {
         workspace.recovery = { complete: true, message: null }
       }
@@ -126,11 +129,7 @@ export class PlatformController {
 
     await this.context.withSeed(session, password, async seed => {
       this.context.ensureShareKey(workspace, seed)
-      const highest = Math.max(0, ...this.context.recordsOf(workspace, 'project').map(({ data }) => data.accountIndex))
-
-      for (let account = workspace.xpubs.length; account < highest + XPUB_POOL; account++) {
-        workspace.xpubs.push(this.context.keys.accountXpub(seed, network, account))
-      }
+      this.extendAccounts(workspace, seed)
 
       if (identity != null) {
         const signer = await this.context.platform.findSigner(this.context.platformSource(network), identity.id,
@@ -148,6 +147,23 @@ export class PlatformController {
     if (identity == null) {
       throw new Error('There is no identity to unlock yet, create or find one on the Platform page')
     }
+  }
+
+  /** Public keys for the projects that came from Platform, their money would be missing without them */
+  private async prepareAccounts (session: Session, password: string): Promise<void> {
+    if (this.highestAccount(session.workspace) + ACCOUNT_GAP >= session.workspace.xpubs.length) {
+      await this.context.withSeed(session, password, async seed => this.extendAccounts(session.workspace, seed))
+    }
+  }
+
+  private extendAccounts (workspace: Workspace, seed: Uint8Array): void {
+    for (let account = workspace.xpubs.length; account < this.highestAccount(workspace) + XPUB_POOL; account++) {
+      workspace.xpubs.push(this.context.keys.accountXpub(seed, workspace.network, account))
+    }
+  }
+
+  private highestAccount (workspace: Workspace): number {
+    return Math.max(0, ...this.context.recordsOf(workspace, 'project').map(({ data }) => data.accountIndex))
   }
 
   /**
@@ -408,10 +424,12 @@ export class PlatformController {
       const built = this.core.build(workspace, input.source, this.context.transactions.assetLockOutputs(this.context.keys.publicKeyAddress(publicKey, network), input.amount))
 
       await this.context.transactions.verifyInputs(this.context.coreSource(network), built.inputs)
-      this.context.transactions.sign(built.transaction, this.core.signingKeys(workspace, seed, built.inputs), network)
+      const keys = this.core.signingKeys(workspace, seed, built.inputs)
+      this.context.transactions.sign(built.transaction, keys, network)
+      keys.forEach(key => key.fill(0))
 
       if (built.change > 0n) {
-        workspace.nextIndex[built.changeKey] = built.changeIndex + 1
+        workspace.nextIndex[built.changeKey] = Math.max(workspace.nextIndex[built.changeKey] ?? 0, built.changeIndex + 1)
       }
 
       return {

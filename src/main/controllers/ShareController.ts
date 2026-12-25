@@ -271,7 +271,10 @@ export class ShareController {
 
     const open = publicDocuments.find(({ properties }) => toHex(properties.treasuryId) === workspace.treasuryId)
 
-    if (open != null) {
+    // A node behind the network, the local state is newer
+    const outdated = open != null && sharing.public?.documentId === open.documentId && open.revision < sharing.public.revision
+
+    if (open != null && !outdated) {
       const enabled = open.properties.payload != null
       const intent = sharing.public?.dirty === true ? sharing.public.enabled : enabled
 
@@ -291,6 +294,11 @@ export class ShareController {
     if (payload == null) {
       // Closed here or by another installation
       sharing.links = sharing.links.filter(link => link !== known)
+      return
+    }
+
+    // Closed for good, or a node behind the network
+    if (sharing.closed?.includes(toHex(lookupId)) === true || (known != null && revision < known.revision)) {
       return
     }
 
@@ -318,6 +326,7 @@ export class ShareController {
         // The emptied document keeps its id. After a deletion a former viewer could put
         // another treasury under the same link
         await this.write(place, { documentType: 'privateAccess', properties: { lookupId: share.derive(fromHex(link.secret)).lookupId }, documentId: link.documentId, revision: link.revision + 1 }, signer)
+        sharing.closed = [...sharing.closed ?? [], this.linkId(link)]
       }
 
       sharing.links = sharing.links.filter(item => item !== link)

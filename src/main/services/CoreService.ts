@@ -296,6 +296,10 @@ export class CoreService {
 
       const addresses = batch.map(({ address }) => address)
       const [batchInfos, batchUtxos] = await Promise.all([source.addressInfos(addresses), source.utxos(addresses)])
+      if (new Set(batchUtxos.map(({ txid, vout }) => `${txid}:${vout}`)).size !== batchUtxos.length) {
+        throw new Error('Core data source returned an output twice')
+      }
+
       const withOutputs = new Set(batchUtxos.map(utxo => utxo.address))
       utxos.push(...batchUtxos)
 

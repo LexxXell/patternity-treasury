@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { Transaction } from 'dash-core-sdk'
 import type { CoinSource } from '../../shared/api'
 import type { Branch, SendPreview, Utxo } from '../../shared/types'
+import { uncoveredProjects } from '../../shared/viewLink'
+import { SEND_VISIBLE_MS } from '../constants'
 import { outpoint } from '../services/LedgerService'
 import type { BuiltTransaction, OutputFactory } from '../services/TransactionService'
 import type { StoredSend, Workspace } from '../services/WorkspaceStore'
@@ -38,10 +40,12 @@ export class CoreController {
           previous: workspace.core
         })
 
+        const uncovered = uncoveredProjects(account => workspace.xpubs[account] != null, this.context.recordsOf(workspace, 'project').map(({ data }) => data), this.context.readOnly)
+
         workspace.core = {
           lastSync: Date.now(),
           lastError: null,
-          warning: this.context.core.verify(result),
+          warning: [this.context.core.verify(result), uncovered].filter(text => text != null).join(' ') || null,
           tip: result.tip,
           addresses: result.addresses,
           txs: result.txs,
@@ -56,6 +60,11 @@ export class CoreController {
         workspace.sends.filter(send => seen.has(send.txid)).forEach(send => {
           send.status = 'sent'
           send.error = null
+        })
+        // Accepted by a node and dropped later: otherwise its coins would stay reserved without a word
+        workspace.sends.filter(send => send.status === 'sent' && !seen.has(send.txid) && Date.now() - send.createdAt > SEND_VISIBLE_MS).forEach(send => {
+          send.status = 'unknown'
+          send.error = 'The network does not show this payment'
         })
       } catch (error) {
         // The last known state stays as it is, only its age is visible
@@ -127,6 +136,9 @@ export class CoreController {
     if (workspace.core.lastSync == null) {
       throw new Error('Load the balance first')
     }
+
+    // The note is stored after the signature, too late for a refusal
+    this.context.cipher.assertFits('txNote', { txid: '0'.repeat(64), note: input.note, category: input.category, projectId: null })
 
     const recipient = input.recipient.trim()
     const outputs = this.context.transactions.paymentOutputs(recipient, input.amount, workspace.network)

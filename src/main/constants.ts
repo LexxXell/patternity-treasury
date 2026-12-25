@@ -18,6 +18,9 @@ export const ACCOUNT_GAP = 3
 /** Account xpubs prepared while the seed is available, so new projects need no seed */
 export const XPUB_POOL = 24
 
+/** After this time a sent payment that the history does not show is called unknown again */
+export const SEND_VISIBLE_MS = 15 * 60_000
+
 /** A transaction with this many confirmations is not fetched again */
 export const FINAL_CONFIRMATIONS = 100
 
@@ -26,7 +29,7 @@ export const DUST_THRESHOLD = 546n
 export const MAX_FEE = 10_000_000n
 
 export const IDENTITY_GAP = 5
-export const IDENTITY_SCAN_LIMIT = 50
+export const IDENTITY_SCAN_LIMIT = 500
 
 export const LOCK_TIMEOUT_MS = 10 * 60_000
 export const LOCK_POLL_MS = 4_000

@@ -61,7 +61,8 @@ The authenticated context of a ciphertext names its purpose, the network, the co
 owner and the `lookupId`, so a payload does not open in another place.
 
 **Authenticity of a public document.** The SDK verifies the proof of Platform, and with it
-the owner of the document. The viewer recomputes `publicId` for this owner, then decrypts
+the owner of the document. The proof rests on quorum keys from an outside service, see
+`docs/SECURITY.md`. The viewer recomputes `publicId` for this owner, then decrypts
 the treasury record, which is bound to the same owner. A copy made by somebody else fails.
 
 **Why a salt.** The owner and the treasury id are visible on Platform. Without a random salt

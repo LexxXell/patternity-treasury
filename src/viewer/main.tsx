@@ -5,6 +5,7 @@ import { StrictMode, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { parseViewLink } from '../shared/viewLink'
 import { App } from '../renderer/src/App'
+import { ErrorBoundary } from '../renderer/src/ErrorBoundary'
 import { Field, Notice } from '../renderer/src/components'
 import { Icon } from '../renderer/src/icons'
 import '../renderer/src/styles.css'
@@ -95,4 +96,4 @@ function Viewer () {
 }
 
 Object.assign(globalThis, { Buffer })
-createRoot(document.getElementById('root') as HTMLElement).render(<StrictMode><Viewer /></StrictMode>)
+createRoot(document.getElementById('root') as HTMLElement).render(<StrictMode><ErrorBoundary><Viewer /></ErrorBoundary></StrictMode>)
