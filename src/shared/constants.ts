@@ -1,7 +1,7 @@
 import type { Network } from './types'
 
 /** Static page that opens view links. It gets nothing: the access stays after "#", which a browser never sends */
-export const VIEWER_URL = 'https://treasury-viewer.patternity.dev/'
+export const VIEWER_URL = 'https://tv.patternity.dev/'
 
 export const PIN_ATTEMPTS = 3
 /** 1 DASH. What the PIN may spend before the master password is asked again */

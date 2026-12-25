@@ -5,7 +5,7 @@ released as packages.
 
 ## Unreleased
 
-- **Sharing (trial, testnet only).** Settings → Sharing opens the treasury for reading in a browser or on a phone, at https://treasury-viewer.patternity.dev: balances, projects, history and CSV, without the possibility to pay.
+- **Sharing (trial, testnet only).** Settings → Sharing opens the treasury for reading in a browser or on a phone, at https://tv.patternity.dev: balances, projects, history and CSV, without the possibility to pay.
   - Private links of 22 characters, one for each person, closed one by one.
   - A public mode with one permanent link of 11 characters, off by default.
   - New projects appear in every link by themselves. The recovery phrase brings the links back.
