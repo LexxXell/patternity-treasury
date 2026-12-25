@@ -110,6 +110,14 @@ async function main (): Promise<void> {
 
       return `${image.naturalWidth}x${image.naturalHeight}`
     }, `.${new URL(preview).pathname}`)
+    const icons = await empty.locator('link[rel~="icon"], link[rel="apple-touch-icon"]').evaluateAll(async links => await Promise.all(links.map(async link => {
+      const image = new Image()
+      image.src = (link as HTMLLinkElement).href
+      await image.decode()
+
+      return image.naturalWidth
+    })))
+    check('the tab has an icon', icons.length === 3 && icons.every(width => width > 0), icons)
     check('chats get a preview picture', preview.startsWith(VIEWER_URL) && size === '1200x630', { preview, size })
     await empty.getByLabel('Link').fill(links.privateUrl.slice(0, -4))
     await empty.getByRole('button', { name: 'Open' }).click()
