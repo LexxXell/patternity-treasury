@@ -237,13 +237,17 @@ async function recover (): Promise<void> {
     await page.locator('.entry').first().click()
     await page.waitForTimeout(300)
     await page.screenshot({ path: join(output, '20-transaction.png') })
-    check('the other side of the payment is shown', await page.locator('.facts dt').getByText(/^(To|From)$/).count() === 1)
+    check('the other side of the payment is shown', await page.locator('dialog section').getByText(/^(To|From)$/).count() === 1)
+    check('its address takes one line', await page.locator('.sides .chunks').first().evaluate(element => new Set(Array.from(element.children).map(part => part.getBoundingClientRect().top)).size === 1))
+    await fits(page, 'Transaction')
+    await page.getByLabel('Category').hover()
+    await page.screenshot({ path: join(output, '20-transaction-hover.png') })
     const selected = await page.evaluate(() => {
       getSelection()?.selectAllChildren(document.body)
 
       return getSelection()?.toString() ?? ''
     })
-    check('only the details can be selected', /[0-9a-f]{64}/.test(selected) && !selected.includes('Close treasury') && !selected.includes('Total balance'), selected)
+    check('only the details can be selected', /[0-9a-f]{64}/.test(selected) && /\by[1-9A-HJ-NP-Za-km-z]{33}\b/.test(selected) && !selected.includes('Close treasury') && !selected.includes('Total balance'), selected)
     await page.evaluate(() => getSelection()?.removeAllRanges())
     await page.keyboard.press('Escape')
     await page.getByRole('dialog').waitFor({ state: 'detached' })

@@ -10,10 +10,13 @@ function Side (props: { side: Counterparty, single: boolean }) {
   const own = view.addresses.find(item => item.address === address)
 
   return (
-    <div>
-      {address != null ? <><AddressChunks value={address} /> <Copy value={address} /></> : 'Dash Platform or data, without an address'}
-      {own != null && <div className='muted fine'>Your address: {own.label}, {projectName(view, own.projectId)}</div>}
-      {!props.single && amount != null && <div className='muted fine money'>{formatDash(amount)} DASH</div>}
+    <div className='side-row'>
+      <div>
+        {address != null ? <AddressChunks value={address} /> : 'Dash Platform or data, without an address'}
+        {own != null && <div className='muted fine'>Your address: {own.label}, {projectName(view, own.projectId)}</div>}
+        {!props.single && amount != null && <div className='muted fine money'>{formatDash(amount)} DASH</div>}
+      </div>
+      {address != null && <Copy value={address} />}
     </div>
   )
 }
@@ -34,8 +37,14 @@ export function TransactionModal (props: { entry: LedgerEntry, onClose: () => vo
   return (
     <Modal title={entryTitle(entry)} name='Transaction' kind='drawer' onClose={props.onClose} onSubmit={() => { void save() }} footer={changed ? <><button type='button' className='ghost' onClick={props.onClose}>Discard</button><button className='primary' disabled={action.busy}>Save note</button></> : undefined}>
       <div className='row'><span className='amount'><Money value={signedAmount(entry)} sign={entry.direction !== 'internal'} className={entry.direction} /><small>DASH</small></span></div>
+      {entry.counterparties.length > 0 && (
+        <section className='stack close'>
+          <span className='muted'>{entry.direction === 'incoming' ? 'From' : 'To'}</span>
+          <div className='sides'>{entry.counterparties.map((side, index) => <Side key={index} side={side} single={entry.counterparties.length === 1} />)}</div>
+          {entry.direction === 'incoming' && <span className='muted fine'>The coins came from here. A payment from an exchange or a service shows its address, not the person.</span>}
+        </section>
+      )}
       <dl className='facts'>
-        {entry.counterparties.length > 0 && <><dt>{entry.direction === 'incoming' ? 'From' : 'To'}</dt><dd className='stack close'>{entry.counterparties.map((side, index) => <Side key={index} side={side} single={entry.counterparties.length === 1} />)}{entry.direction === 'incoming' && <span className='muted fine'>The coins came from here. A payment from an exchange or a service shows its address, not the person.</span>}</dd></>}
         <dt>Status</dt><dd className='row tight'><Confirmations entry={entry} />{entry.height != null && <span className='muted fine'>block {entry.height}</span>}</dd>
         <dt>Date</dt><dd>{entry.time != null ? formatTime(entry.time) : 'Not in a block yet'}</dd>
         <dt>Project</dt><dd>{entry.projectIds.map(id => projectName(view, id)).join(', ')}</dd>
