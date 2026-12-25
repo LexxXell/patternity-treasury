@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { base58 } from '@scure/base'
 import { Transaction, Output } from 'dash-core-sdk'
 import { CoreController } from '../src/main/controllers/CoreController'
 import { ExportController } from '../src/main/controllers/ExportController'
@@ -262,7 +263,7 @@ export class FakePlatform implements PlatformSource {
   async registerIdentity (keys: Uint8Array[]): Promise<string> {
     this.check()
     this.registrations++
-    const id = randomBytes(16).toString('hex')
+    const id = base58.encode(randomBytes(32))
     this.identities.set(id, { hashes: keys.map(key => this.service.publicKeyHash(key, 'testnet')), credits: 15_000_000_000n, nonce: 0n })
 
     return id

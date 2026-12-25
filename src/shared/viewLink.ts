@@ -1,0 +1,101 @@
+import { sha256 } from '@noble/hashes/sha2.js'
+import { base58, base64urlnopad } from '@scure/base'
+import type { Network } from './types'
+
+/** Public key and chain code of one BIP44 account. Derives its addresses and can not sign */
+export interface ViewAccount {
+  account: number
+  publicKey: Uint8Array
+  chainCode: Uint8Array
+}
+
+/** Everything that reads a published treasury. Whoever has it sees all projects, forever */
+export interface ViewAccess {
+  network: Network
+  identityId: string
+  contractId: string
+  treasuryId: string
+  metadataKey: string
+  accounts: ViewAccount[]
+}
+
+const VERSION = 1
+const NETWORKS: Network[] = ['mainnet', 'testnet']
+const HEAD = 2 + 32 * 4
+const ACCOUNT = 2 + 33 + 32
+const CHECK = 4
+
+const toHex = (bytes: Uint8Array): string => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+const fromHex = (hex: string): Uint8Array => Uint8Array.from(hex.match(/../g) ?? [], byte => Number.parseInt(byte, 16))
+
+function join (parts: Uint8Array[]): Uint8Array {
+  const result = new Uint8Array(parts.reduce((length, part) => length + part.length, 0))
+  let offset = 0
+
+  for (const part of parts) {
+    result.set(part, offset)
+    offset += part.length
+  }
+
+  return result
+}
+
+/** version | network | identity | contract | treasury | metadata key | accounts | checksum, as base64url */
+export function encodeViewAccess (access: ViewAccess): string {
+  const body = join([
+    Uint8Array.of(VERSION, NETWORKS.indexOf(access.network)),
+    base58.decode(access.identityId), base58.decode(access.contractId), fromHex(access.treasuryId), fromHex(access.metadataKey),
+    ...access.accounts.map(({ account, publicKey, chainCode }) => join([Uint8Array.of(account >> 8, account & 255), publicKey, chainCode]))
+  ])
+
+  if (body.length !== HEAD + access.accounts.length * ACCOUNT) {
+    throw new Error('The treasury can not be described by a view link')
+  }
+
+  return base64urlnopad.encode(join([body, sha256(body).slice(0, CHECK)]))
+}
+
+/** Accepts the whole link or only the part after "#" */
+export function decodeViewAccess (link: string): ViewAccess {
+  let bytes: Uint8Array
+
+  try {
+    bytes = base64urlnopad.decode(link.trim().replace(/^.*#/s, ''))
+  } catch {
+    throw new Error('This is not a complete view link, copy it again')
+  }
+
+  const body = bytes.slice(0, -CHECK)
+  const accounts = (body.length - HEAD) / ACCOUNT
+
+  if (body.length < HEAD || toHex(sha256(body).slice(0, CHECK)) !== toHex(bytes.slice(-CHECK))) {
+    throw new Error('This is not a complete view link, copy it again')
+  }
+
+  if (body[0] !== VERSION || NETWORKS[body[1]] == null || !Number.isInteger(accounts)) {
+    throw new Error('The view link was made by another version of the application')
+  }
+
+  const part = (index: number): Uint8Array => body.slice(2 + index * 32, 2 + (index + 1) * 32)
+
+  return {
+    network: NETWORKS[body[1]],
+    identityId: base58.encode(part(0)),
+    contractId: base58.encode(part(1)),
+    treasuryId: toHex(part(2)),
+    metadataKey: toHex(part(3)),
+    accounts: Array.from({ length: accounts }, (_, index) => {
+      const entry = body.slice(HEAD + index * ACCOUNT, HEAD + (index + 1) * ACCOUNT)
+
+      return { account: entry[0] * 256 + entry[1], publicKey: entry.slice(2, 35), chainCode: entry.slice(35) }
+    })
+  }
+}
+
+/** Projects that are newer than the link. Their money is unknown to the viewer, not zero */
+export function uncoveredProjects (access: ViewAccess, projects: Array<{ name: string, accountIndex: number }>): string | null {
+  const known = new Set(access.accounts.map(({ account }) => account))
+  const missing = projects.filter(({ accountIndex }) => !known.has(accountIndex)).map(({ name }) => name)
+
+  return missing.length > 0 ? `This link is older than some projects, their money is not shown or counted: ${missing.join(', ')}. Ask the owner for a new link.` : null
+}

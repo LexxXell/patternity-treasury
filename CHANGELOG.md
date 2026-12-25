@@ -3,6 +3,10 @@
 All versions are previews without an independent audit. Versions without a link were not
 released as packages.
 
+## Unreleased
+
+- **View link (trial, testnet only).** Settings, Security makes a link and a QR code that open the treasury in a browser or on a phone: balances, projects, history and CSV, without the possibility to pay.
+
 ## v0.4.1 — 2026-12-25
 
 - A panel covers the sign-in screen while a treasury is opened, created or restored.

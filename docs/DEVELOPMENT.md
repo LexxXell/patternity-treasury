@@ -82,3 +82,12 @@ files with `SHA256SUMS`.
 ---
 
 End of document.
+
+## Viewer
+
+`src/viewer` is a static page that reuses the pages, controllers and services of the application. `vite.viewer.config.ts` replaces the Node.js modules with `nodeCrypto.ts` (only decryption and hashes) and `nodeFiles.ts` (refuses everything).
+
+```sh
+npm run build:viewer                                          # out/viewer, relative paths, works below any address
+npx tsx scripts/e2eViewer.ts <screenshots> <testnet phrase>   # a real testnet treasury, computer and phone
+```

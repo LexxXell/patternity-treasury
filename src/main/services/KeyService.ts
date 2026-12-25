@@ -7,7 +7,7 @@ import { KeyPairController } from 'dash-platform-sdk/src/keyPair/index.js'
 import { COIN_TYPE } from '../../shared/constants'
 import type { Branch, Network } from '../../shared/types'
 
-const HD_VERSIONS = {
+export const HD_VERSIONS = {
   mainnet: { private: 0x0488ade4, public: 0x0488b21e },
   testnet: { private: 0x04358394, public: 0x043587cf }
 }
@@ -72,6 +72,17 @@ export class KeyService {
 
   accountXpub (seed: Uint8Array, network: Network, account: number): string {
     return this.root(seed, network).derive(this.accountPath(network, account)).publicExtendedKey
+  }
+
+  /** What an extended public key consists of, without its fixed parts */
+  accountPublicKey (xpub: string, network: Network): { publicKey: Uint8Array, chainCode: Uint8Array } {
+    const { publicKey, chainCode } = HDKey.fromExtendedKey(xpub, HD_VERSIONS[network])
+
+    if (publicKey == null || chainCode == null) {
+      throw new Error('The account has no public key')
+    }
+
+    return { publicKey, chainCode }
   }
 
   /** Public derivation, no secret is involved */

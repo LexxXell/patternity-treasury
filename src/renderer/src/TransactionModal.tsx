@@ -54,10 +54,11 @@ export function TransactionModal (props: { entry: LedgerEntry, onClose: () => vo
       </dl>
       {entry.dust && <Notice tone='info'>Dust: a tiny payment from a stranger, usually sent to see which addresses belong together. It is never spent and not counted in the balance. The limit is in Settings, Security.</Notice>}
       {entry.uncertainty != null && <Notice tone='warn'>{entry.uncertainty}</Notice>}
-      <CategoryInput value={category} onChange={setCategory} />
+      {view.readOnly && (entry.category !== '' || entry.note !== '') && <dl className='facts'>{entry.category !== '' && <><dt>Category</dt><dd>{entry.category}</dd></>}{entry.note !== '' && <><dt>Note</dt><dd className='wrap'>{entry.note}</dd></>}</dl>}
+      {!view.readOnly && <><CategoryInput value={category} onChange={setCategory} />
       <Field label='Note' hint='Encrypted, published with the next synchronization'>
         <textarea rows={3} maxLength={2000} value={note} onChange={event => setNote(event.target.value)} />
-      </Field>
+      </Field></>}
       <Result action={action} />
     </Modal>
   )

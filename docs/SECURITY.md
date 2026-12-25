@@ -49,3 +49,14 @@ This is a self-review, not an independent or professional audit.
 ---
 
 End of document.
+
+## View link
+
+A trial, available only on testnet. The link opens the treasury in the static viewer (`src/viewer`).
+
+- **What it holds:** the key that decrypts the published records, the identifiers of the identity, contract and treasury, and the public keys of the accounts. No recovery phrase, no private key: a payment can not be made from it.
+- **What it reveals:** every project, balance, note and address, including new ones. There is no way to revoke it, because the same key encrypts the old and the new records.
+- **Who gets it:** the access is behind `#`, a part of the address that a browser does not send to a server. The viewer removes it from the address bar and keeps it only in memory. The link itself still stays where it was sent: in a chat, in the clipboard, in the history of a scanner.
+- **What has to be trusted:** the host of the viewer. Someone who replaces the page can read every link that is opened there. The Content Security Policy allows connections to any https host, because the nodes of Dash Platform are plain addresses that change.
+- **What others see:** Dashscan sees the addresses that are requested, like from the application, and the IP address of the reader.
+- **A known property of BIP32:** the public keys of an account together with one private key of its addresses give all private keys of that account. The application never exports the private keys of single addresses.

@@ -3,7 +3,7 @@ import { DEFAULT_PIN_LIMIT, PIN_ATTEMPTS } from '../../../shared/constants'
 import { parseDash } from '../../../shared/money'
 import type { AppState } from '../../../shared/types'
 import { ExportButtons } from '../ExportButtons'
-import { Card, Copy, Field, FormModal, isNewPassword, NewPassword, Notice, PasswordField, PasswordModal, Result, Tabs } from '../components'
+import { Card, Copy, Field, FormModal, isNewPassword, Modal, NewPassword, Notice, PasswordField, PasswordModal, Qr, Result, Tabs } from '../components'
 import { call, plural, readAmount, shortDash, useAction, useTreasury } from '../lib'
 import { LabelModal } from '../Onboarding'
 
@@ -74,6 +74,7 @@ function Security (props: { onChange: () => Promise<void> }) {
   const { settings } = view
   const [dust, setDust] = useState(shortDash(view.settings.dustLimit))
   const [pin, setPin] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [minutes, setMinutes] = useState(String(settings.autoLockMinutes))
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
@@ -95,6 +96,9 @@ function Security (props: { onChange: () => Promise<void> }) {
             {view.pin.enabled && <button onClick={() => { void save(async () => { await call('treasury.removePin', null) }) }}>Turn off</button>}
             <button onClick={() => setPin(true)}>{view.pin.enabled ? 'Change…' : 'Set PIN…'}</button>
           </Setting>
+          {view.network === 'testnet' && <Setting title='View link' text='Opens this treasury in a browser, also on a phone, without the possibility to pay. Shows published records, balances and history. A trial on testnet.'>
+            <button disabled={!view.platform.initialized} onClick={() => setSharing(true)}>Create…</button>
+          </Setting>}
           <Setting title='Close everything on lock' text='Balances and names are hidden too, and the master password is needed to see them again.'>
             <input type='checkbox' className='switch' role='switch' aria-label='Close everything on lock' checked={settings.hideOnLock} onChange={event => { void save(async () => { await call('treasury.updateSettings', { ...settings, hideOnLock: event.target.checked }) }) }} />
           </Setting>
@@ -108,6 +112,7 @@ function Security (props: { onChange: () => Promise<void> }) {
         </div>
         <Result action={action} />
       </Card>
+      {sharing && <ViewLinkModal onClose={() => setSharing(false)} />}
       {pin && <PinModal onClose={() => { setPin(false); void props.onChange() }} />}
       <Card title='Change the master password'>
         <form className='stack' onSubmit={event => {
@@ -128,6 +133,31 @@ function Security (props: { onChange: () => Promise<void> }) {
         </form>
       </Card>
     </>
+  )
+}
+
+function ViewLinkModal (props: { onClose: () => void }) {
+  const action = useAction()
+  const [password, setPassword] = useState('')
+  const [link, setLink] = useState<string | null>(null)
+
+  if (link != null) {
+    return (
+      <Modal title='View link' onClose={props.onClose}>
+        <Notice tone='warn'>Whoever has this link sees all projects, balances and notes, also new ones. It can not be revoked. It can not send payments. After several new projects make a new link.</Notice>
+        <div className='receive'><Qr large value={link} /><div className='row'><Copy value={link} label='Copy link' className='primary' /></div></div>
+      </Modal>
+    )
+  }
+
+  return (
+    <Modal title='Create a view link' onClose={props.onClose} onSubmit={() => { void action.run(async () => { setLink(await call('share.viewLink', { password })) }) }} footer={
+      <><button type='button' className='ghost' onClick={props.onClose}>Cancel</button><button className='primary' disabled={action.busy || password === ''}>Create link</button></>
+    }>
+      <p className='soft'>The link holds the key that reads the records and the public keys of the addresses. Give it only to people who may see everything.</p>
+      <PasswordField value={password} onChange={setPassword} autoFocus />
+      <Result action={action} />
+    </Modal>
   )
 }
 

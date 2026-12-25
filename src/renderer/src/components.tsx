@@ -254,14 +254,16 @@ export function AddressChunks (props: { value: string }) {
   return <span className='chunks select' aria-label={props.value}>{props.value.match(/.{1,4}/g)?.map((part, index) => <b key={index}>{part}</b>)}</span>
 }
 
-export function Qr (props: { value: string }) {
+export function Qr (props: { value: string, large?: boolean }) {
   const [image, setImage] = useState<string | null>(null)
 
   useEffect(() => {
-    void QRCode.toDataURL(props.value, { width: 392, margin: 2, color: { dark: '#120f33', light: '#ffffff' } }).then(setImage)
-  }, [props.value])
+    void QRCode.toDataURL(props.value, { width: props.large === true ? 1200 : 392, margin: 2, errorCorrectionLevel: props.large === true ? 'L' : 'M', color: { dark: '#120f33', light: '#ffffff' } }).then(setImage)
+  }, [props.value, props.large])
 
-  return image != null ? <img className='qr' src={image} alt={`QR code of ${props.value}`} /> : <div className='qr' />
+  const className = props.large === true ? 'qr large' : 'qr'
+
+  return image != null ? <img className={className} src={image} alt={props.large === true ? 'QR code' : `QR code of ${props.value}`} /> : <div className={className} />
 }
 
 function Suggested (props: { label: string, hint?: string, value: string, options: readonly string[], onChange: (value: string) => void }) {

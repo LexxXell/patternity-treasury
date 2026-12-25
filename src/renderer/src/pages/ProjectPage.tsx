@@ -47,7 +47,7 @@ export function ProjectPage (props: { id: string | null }) {
           </div>
           <div className='row nowrap'>
             <ExportMenu scope={{ projectId: id }} action={action} />
-            {project != null && <Menu label='Project actions' disabled={!view.recovery.complete}><button onClick={() => setDialog('edit')}>Edit…</button><button onClick={() => { void archive() }}>{project.archived ? 'Restore from archive' : 'Archive'}</button></Menu>}
+            {project != null && !view.readOnly && <Menu label='Project actions' disabled={!view.recovery.complete}><button onClick={() => setDialog('edit')}>Edit…</button><button onClick={() => { void archive() }}>{project.archived ? 'Restore from archive' : 'Archive'}</button></Menu>}
           </div>
         </div>
         <div><div className='amount'><Money value={totals.balance} /><small>DASH</small></div>{totals.unconfirmed > 0n && <span className='muted fine'>{shortDash(totals.unconfirmed)} of it is not confirmed yet</span>}</div>
@@ -57,7 +57,7 @@ export function ProjectPage (props: { id: string | null }) {
       <Tabs<Tab> value={tab} onChange={setTab} items={[
         { id: 'transactions', label: 'Transactions', count: entries.length },
         { id: 'addresses', label: 'Addresses', count: addresses.filter(address => address.branch === 0 && !address.archived).length },
-        ...(project != null ? [{ id: 'names' as const, label: 'Names', count: (project.dpns?.names.length ?? 0) + (project.dpns?.requests.length ?? 0) }] : []),
+        ...(project != null && !view.readOnly ? [{ id: 'names' as const, label: 'Names', count: (project.dpns?.names.length ?? 0) + (project.dpns?.requests.length ?? 0) }] : []),
         { id: 'proposals', label: 'DAO proposals', count: proposals.length }
       ]} />
       {tab === 'transactions' && <Card className='flush'><TransactionList entries={entries} onSelect={setSelected} scoped /></Card>}
@@ -74,7 +74,7 @@ export function ProjectPage (props: { id: string | null }) {
 
 function Proposals (props: { proposals: ProposalView[], onEdit: (proposal?: ProposalView) => void }) {
   const view = useTreasury()
-  const add = <button className='small' disabled={!view.recovery.complete} onClick={() => props.onEdit()}>Add proposal</button>
+  const add = view.readOnly ? null : <button className='small' disabled={!view.recovery.complete} onClick={() => props.onEdit()}>Add proposal</button>
 
   if (props.proposals.length === 0) {
     return <Card><Empty title='No proposals yet' action={add}>Record a proposal with its payout address, and payments to that address are counted as DAO funding.</Empty></Card>
@@ -90,7 +90,7 @@ function Proposals (props: { proposals: ProposalView[], onEdit: (proposal?: Prop
               <td><span className='row'><strong>{item.name}</strong>{item.archived && <Badge>Archived</Badge>}</span>{item.description !== '' && <small>{item.description}</small>}</td>
               <td>{view.addresses.find(address => address.id === item.addressId)?.label ?? <span className='muted'>Not selected</span>}</td>
               <td className='mono' title={item.proposalHash}>{item.proposalHash !== '' ? short(item.proposalHash, 6) : <span className='muted'>—</span>}</td>
-              <td className='right'><span className='row end'>{item.url !== '' && <OpenLink kind='website' value={item.url}>Open</OpenLink>}<button className='small' onClick={() => props.onEdit(item)}>Edit</button></span></td>
+              <td className='right'><span className='row end'>{item.url !== '' && <OpenLink kind='website' value={item.url}>Open</OpenLink>}{!view.readOnly && <button className='small' onClick={() => props.onEdit(item)}>Edit</button>}</span></td>
             </tr>
           ))}
         </tbody>

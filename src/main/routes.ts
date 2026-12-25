@@ -8,6 +8,7 @@ import { ExportController } from './controllers/ExportController'
 import { MetadataController } from './controllers/MetadataController'
 import { NameController } from './controllers/NameController'
 import { PlatformController } from './controllers/PlatformController'
+import { ShareController } from './controllers/ShareController'
 import { TreasuryController } from './controllers/TreasuryController'
 import { writeAtomic } from './services/WorkspaceStore'
 import type { TreasuryContext } from './TreasuryContext'
@@ -60,6 +61,7 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
   const platform = new PlatformController(context, core)
   const names = new NameController(context, platform)
   const reports = new ExportController(context)
+  const share = new ShareController(context)
   let descriptor: unknown = null
 
   const save = async (fileName: string, write: (path: string) => Promise<void>): Promise<{ path: string } | null> => {
@@ -119,6 +121,8 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
     'treasury.setKeyring': { schema: z.strictObject({ enabled: z.boolean() }), run: async ({ enabled }) => await treasury.setKeyring(enabled) },
     'treasury.updateSettings': { schema: z.strictObject({ autoLockMinutes: z.int().min(1).max(240), hideOnLock: z.boolean(), dustLimit: z.bigint().min(0n).max(MAX_DUST_LIMIT) }), run: async settings => await treasury.updateSettings(settings) },
     'treasury.update': { schema: z.strictObject(project), run: async input => await treasury.updateTreasury(input) },
+
+    'share.viewLink': { schema: z.strictObject({ password }), run: async ({ password }) => await share.viewLink(password) },
 
     'backup.pickDescriptor': {
       schema: nothing,

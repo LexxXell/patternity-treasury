@@ -28,6 +28,9 @@ export interface ContextOptions {
   platformSource?: (network: Network) => PlatformSource
   contractRegistry?: Record<Network, string | null>
   onChange?: () => void
+  /** The viewer keeps nothing, so it brings an empty store */
+  store?: WorkspaceStore
+  readOnly?: boolean
 }
 
 export interface Session {
@@ -73,7 +76,7 @@ export class TreasuryContext {
   private running = 0
 
   constructor (private readonly options: ContextOptions) {
-    this.store = new WorkspaceStore(options.root)
+    this.store = options.store ?? new WorkspaceStore(options.root)
     this.vault = new VaultService(options.kdfCost)
     this.keyring = options.keyring ?? null
     this.contractRegistry = options.contractRegistry ?? CONTRACT_REGISTRY
@@ -353,6 +356,7 @@ export class TreasuryContext {
       fingerprint: workspace.fingerprint,
       treasury: this.record(workspace, 'treasury', workspace.treasuryId)?.data ?? EMPTY_TREASURY,
       treasuryId: workspace.treasuryId,
+      readOnly: this.options.readOnly === true,
       platformUnlocked: session.signer != null,
       pin: this.pinView(session),
       recovery: workspace.recovery,

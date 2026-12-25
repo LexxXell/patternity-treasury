@@ -119,13 +119,13 @@ export function App () {
         <nav className='side' aria-label='Main'>
           <div className='brand'><span className='mark' /><span className='grow'><strong className='ellipsis' title={view.treasury.name}>{view.treasury.name}</strong><span className={`net ${view.network}`}>{view.network === 'mainnet' ? 'Mainnet' : 'Testnet, no real money'}</span></span></div>
           <div className='menu'>
-            {PAGES.map(([item, icon]) => (
+            {PAGES.filter(([item]) => !view.readOnly || (item !== 'Platform' && item !== 'Settings')).map(([item, icon]) => (
               <button key={item} className={item === page && projectId === undefined ? 'active' : ''} aria-current={item === page && projectId === undefined ? 'page' : undefined} onClick={() => go(item)}><Icon name={icon} />{item}</button>
             ))}
           </div>
           <div className='side-scroll'>
             <div className='menu' aria-label='Projects'>
-              <div className='menu-head'>Projects<button className='square tiny' aria-label='Add project' title='New project' disabled={!view.recovery.complete} onClick={() => setDialog('project')}><Icon name='plus' size={15} /></button></div>
+              <div className='menu-head'>Projects{!view.readOnly && <button className='square tiny' aria-label='Add project' title='New project' disabled={!view.recovery.complete} onClick={() => setDialog('project')}><Icon name='plus' size={15} /></button>}</div>
               {[...view.projects.filter(project => !project.archived).map(({ id, name, totals }) => ({ id: id as string | null, name, balance: totals.balance })), { id: null, name: RESERVE_NAME, balance: view.reserve.balance }].map(({ id, name, balance }) => (
                 <button key={id ?? ''} className={`project-link ${projectId === id ? 'active' : ''}`} aria-current={projectId === id ? 'page' : undefined} onClick={() => go('Projects', id)}>
                   <ProjectGlyph id={id} /><span><span className='name ellipsis'>{name}</span>{view.core.lastSync != null && <Money value={balance} />}</span>
@@ -134,7 +134,7 @@ export function App () {
             </div>
           </div>
           <div className='side-foot'>
-            <SyncStatus onOpen={() => go('Platform')} />
+            {view.readOnly ? <div className='sync'><span className='state good' /><span><span>View only</span><small>Published records</small></span></div> : <SyncStatus onOpen={() => go('Platform')} />}
             {(view.platformUnlocked || view.pin.ready) && <div className='menu'><button onClick={() => { void call('treasury.lock', null).then(reload) }}><Icon name='lock' />Lock</button></div>}
             <div className='menu'><button onClick={() => { void call('treasury.close', null).then(reload) }}><Icon name='exit' />Close treasury</button></div>
           </div>
@@ -144,14 +144,17 @@ export function App () {
             <header className='topbar'>
               <h1>{projectId === undefined ? page : <><button onClick={() => go('Projects')}>Projects</button><Icon name='chevron' size={15} /><span className='ellipsis'>{projectName(view, projectId)}</span></>}</h1>
               <div className='row'>
+                {view.readOnly && <span className={`net phone-only ${view.network}`}>{view.network === 'mainnet' ? 'Mainnet' : 'Testnet'}</span>}
                 <span className='muted fine'>{refresh.busy ? 'Updating…' : view.core.lastSync == null ? 'No balances yet' : `Updated ${ago(view.core.lastSync)}`}</span>
                 <button className='square' aria-label='Refresh' title='Refresh balances' disabled={refresh.busy} onClick={() => { void sync() }}><Icon name='refresh' className={refresh.busy ? 'spin' : ''} /></button>
-                <button onClick={() => setDialog('receive')} disabled={!view.recovery.complete}><Icon name='receive' size={16} />Receive</button>
-                <button className='primary' disabled={!ready || view.totals.balance === 0n} onClick={() => setDialog('send')}><Icon name='send' size={16} />Send</button>
+                {view.readOnly && <button className='square' aria-label='Close treasury' title='Close and forget the link' onClick={() => { void call('treasury.close', null) }}><Icon name='exit' /></button>}
+                {!view.readOnly && <><button onClick={() => setDialog('receive')} disabled={!view.recovery.complete}><Icon name='receive' size={16} />Receive</button>
+                <button className='primary' disabled={!ready || view.totals.balance === 0n} onClick={() => setDialog('send')}><Icon name='send' size={16} />Send</button></>}
               </div>
             </header>
             {failed != null && <Notice tone='bad'>Balances could not be updated: {failed}. You see the state of {ago(view.core.lastSync)}.</Notice>}
             {view.core.warning != null && <Notice tone='warn'>{view.core.warning}</Notice>}
+            {view.readOnly && view.platform.lastError != null && <Notice tone='warn'>Some records could not be read, so names may be missing: {view.platform.lastError}</Notice>}
             {!view.recovery.complete && <RecoveryPanel searching={searching} />}
             {page === 'Overview' && <Overview onPage={go} onProject={id => go('Projects', id)} onReceive={() => setDialog('receive')} onNewProject={() => setDialog('project')} />}
             {page === 'Projects' && (projectId === undefined ? <Projects onOpen={id => go('Projects', id)} onCreate={() => setDialog('project')} /> : <ProjectPage key={projectId} id={projectId} />)}

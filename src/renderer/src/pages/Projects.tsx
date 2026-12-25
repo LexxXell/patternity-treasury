@@ -9,7 +9,7 @@ export function Projects (props: { onOpen: (id: string | null) => void, onCreate
   const [archived, setArchived] = useState(false)
   const projects = view.projects.filter(project => archived || !project.archived)
   const hidden = view.projects.filter(project => project.archived).length
-  const create = <button disabled={!view.recovery.complete} onClick={props.onCreate}><Icon name='plus' size={15} />New project</button>
+  const create = view.readOnly ? null : <button disabled={!view.recovery.complete} onClick={props.onCreate}><Icon name='plus' size={15} />New project</button>
 
   if (view.projects.length === 0) {
     return <Card><Empty title='No projects yet' action={create}>A project keeps its addresses and coins apart from the others, and can have its own .dash name and reports.</Empty></Card>

@@ -38,19 +38,19 @@ export function AddressTable (props: { addresses: AddressView[], withProject?: b
         <span className='with-icon'><Icon name='search' size={16} /><input aria-label='Search addresses' placeholder='Search by label, address or purpose' value={search} onChange={event => setSearch(event.target.value)} /></span>
         {props.filter}
         {props.addresses.some(address => address.archived || address.branch === 1) && <label className='check'><input type='checkbox' checked={hidden} onChange={event => setHidden(event.target.checked)} />Archived and change</label>}
-        <button disabled={!view.recovery.complete} onClick={props.onCreate}><Icon name='plus' size={15} />New address</button>
+        {!view.readOnly && <button disabled={!view.recovery.complete} onClick={props.onCreate}><Icon name='plus' size={15} />New address</button>}
       </div>
       <Card className='flush'>
         {visible.length === 0
           ? <Empty title={listed.length === 0 ? 'No addresses yet' : 'Nothing found'}>{listed.length === 0 ? 'Give every source of money its own address: donations, a proposal, a client. Then the history explains itself.' : 'Try a part of the label or of the address.'}</Empty>
           : (
-            <table>
-              <thead><tr><th>Label</th>{props.withProject === true && <th>Project</th>}<th>Address</th><th className='right'>Balance, DASH</th></tr></thead>
+            <table className='addresses'>
+              <thead><tr><th>Label</th>{props.withProject === true && <th className='place'>Project</th>}<th>Address</th><th className='right'>Balance, DASH</th></tr></thead>
               <tbody>
                 {visible.map(address => (
                   <tr key={address.id} className='clickable' tabIndex={0} onClick={() => setSelected(address.id)} onKeyDown={event => { if (event.key === 'Enter' && event.target === event.currentTarget) { setSelected(address.id) } }}>
                     <td><span className='row'><strong>{address.label}</strong>{address.archived && <Badge>Archived</Badge>}{address.conflict && <Badge tone='bad'>Conflict</Badge>}</span>{address.branch === 0 && <small>{address.purpose}</small>}</td>
-                    {props.withProject === true && <td className='soft'>{projectName(view, address.projectId)}</td>}
+                    {props.withProject === true && <td className='soft place'>{projectName(view, address.projectId)}</td>}
                     <td><span className='row tight'><span className='mono soft' title={address.address}>{short(address.address)}</span><Copy value={address.address} /></span></td>
                     <td className='right'><Money value={address.balance} pad /></td>
                   </tr>
@@ -78,7 +78,7 @@ function AddressDetails (props: { address: AddressView, onClose: () => void }) {
       <div className='receive'>
         <Qr value={address.address} />
         <AddressChunks value={address.address} />
-        <div className='row'><Copy value={address.address} label='Copy address' className='' />{address.branch === 0 && <button type='button' disabled={!view.recovery.complete} onClick={() => setEditing(true)}>Edit</button>}</div>
+        <div className='row'><Copy value={address.address} label='Copy address' className='' />{address.branch === 0 && !view.readOnly && <button type='button' disabled={!view.recovery.complete} onClick={() => setEditing(true)}>Edit</button>}</div>
       </div>
       <dl className='facts'>
         <dt>Balance</dt><dd><Money value={address.balance} /> DASH{address.dust > 0n && <div className='muted fine'>And <Money value={address.dust} /> of dust, set aside</div>}</dd>

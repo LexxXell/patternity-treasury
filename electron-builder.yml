@@ -6,8 +6,8 @@ directories:
 afterPack: build/pruneForeignBinaries.cjs
 npmRebuild: false
 files:
-  - '!{src,tests,docs,scripts,build,vendor,dist}{,/**/*}'
-  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,electron.vite.config.ts,vitest.config.ts,README.md,CHANGELOG.md}'
+  - '!{src,tests,docs,scripts,build,vendor,dist,out/viewer,out/screenshots}{,/**/*}'
+  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,electron.vite.config.ts,vite.viewer.config.ts,tsconfig.viewer.json,vitest.config.ts,README.md,CHANGELOG.md}'
   # Build tools that dash-core-sdk declares as runtime dependencies
   - '!node_modules/{protoc,typescript}{,/**/*}'
   - '!node_modules/pshenmic-dpp/dist/binaries/*.{android,apple}.node{,/**/*}'

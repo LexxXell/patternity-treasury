@@ -282,6 +282,8 @@ export interface TreasuryView {
   fingerprint: string
   treasury: TreasuryData
   treasuryId: string
+  /** The viewer: nothing can be changed or paid */
+  readOnly: boolean
   /** Platform signing key is in memory */
   platformUnlocked: boolean
   pin: PinView

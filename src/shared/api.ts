@@ -44,6 +44,9 @@ export interface Api {
   'treasury.updateSettings': (input: Settings) => void
   'treasury.update': (input: Pick<TreasuryData, 'name' | 'description' | 'website'>) => void
 
+  /** The only answer with keys, and they can only read. Asks for the master password, never the PIN */
+  'share.viewLink': (input: { password: string }) => string
+
   /** File operations return null when the user closed the file dialog */
   'backup.pickDescriptor': (input: null) => { name: string } | null
   'backup.saveDescriptor': (input: null) => { path: string } | null
