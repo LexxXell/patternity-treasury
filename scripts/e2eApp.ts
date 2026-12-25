@@ -25,7 +25,7 @@ async function launch (profile: string): Promise<{ app: ElectronApplication, pag
   const app = await _electron.launch({
     // Outside of Electron the package exports the path of its program
     executablePath: electron as unknown as string,
-    args: [root, `--user-data-dir=${profile}`, ...(process.env.E2E_VISIBLE == null && process.platform === 'linux' ? ['--ozone-platform=headless'] : [])]
+    args: [root, ...(process.env.E2E_SCALE != null ? [`--force-device-scale-factor=${process.env.E2E_SCALE}`] : []), `--user-data-dir=${profile}`, ...(process.env.E2E_VISIBLE == null && process.platform === 'linux' ? ['--ozone-platform=headless'] : [])]
   })
   const page = await app.firstWindow()
   const errors: string[] = []
@@ -210,7 +210,7 @@ async function recover (): Promise<void> {
       await open(page, name)
       await page.waitForTimeout(150)
       await page.screenshot({ path: join(output, `${index + 10}-${name.toLowerCase()}.png`) })
-      await resize(app, 980, 640)
+      await resize(app, 860, 560)
       await page.waitForTimeout(150)
       await fits(page, name)
       await page.screenshot({ path: join(output, `${index + 10}-${name.toLowerCase()}-small.png`) })
@@ -223,7 +223,17 @@ async function recover (): Promise<void> {
     await page.screenshot({ path: join(output, '16-security.png') })
     await open(page, 'Overview')
     await page.locator('.chart').hover()
-    check('the chart tells the balance of a moment', await page.locator('.tip').count() === 1)
+
+    for (const share of [0.02, 0.4, 0.98]) {
+      const chart = await page.locator('.chart').boundingBox()
+      await page.mouse.move((chart?.x ?? 0) + (chart?.width ?? 0) * share, (chart?.y ?? 0) + 40)
+      const tip = await page.locator('.tip').boundingBox()
+      const card = await page.locator('.hero').boundingBox()
+      check(`the balance of a moment is readable at ${share * 100}%`, tip != null && card != null &&
+        tip.x >= card.x && tip.y >= card.y && tip.x + tip.width <= card.x + card.width && tip.y + tip.height <= card.y + card.height, { tip, card })
+      await page.screenshot({ path: join(output, `19-chart-${share * 100}.png`) })
+    }
+
     await page.locator('.entry').first().click()
     await page.waitForTimeout(300)
     await page.screenshot({ path: join(output, '20-transaction.png') })
@@ -250,7 +260,7 @@ async function recover (): Promise<void> {
     await page.getByRole('button', { name: 'Check', exact: true }).click()
     await page.getByText(/^Available/).waitFor()
     check('a contested name shows its price', await page.getByText(/costs 0.1 DASH more/).count() === 1)
-    await resize(app, 980, 640)
+    await resize(app, 860, 560)
     await page.waitForTimeout(150)
     check('the main button is on the screen', await page.getByRole('dialog').getByRole('button', { name: 'Register', exact: true }).evaluate(element => element.getBoundingClientRect().bottom <= innerHeight))
     await page.screenshot({ path: join(output, '23-name.png') })

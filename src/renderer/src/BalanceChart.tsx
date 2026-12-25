@@ -51,7 +51,7 @@ export function BalanceChart (props: { entries: LedgerEntry[], balance: bigint }
           <path d={line} fill='none' stroke='#a5adff' strokeWidth='2' strokeLinejoin='round' vectorEffect='non-scaling-stroke' />
           {point != null && <path d={`M${x(point.time)} 0V${HEIGHT}`} stroke='#f5f5fa' strokeOpacity='.5' vectorEffect='non-scaling-stroke' />}
         </svg>
-        {point != null && <div className='tip' style={{ left: `clamp(70px, ${position}%, calc(100% - 70px))` }}><strong>{shortDash(point.balance)} DASH</strong><br /><span className='muted'>{formatTime(point.time)}</span></div>}
+        {point != null && <div className={`tip ${position > 50 ? 'left' : ''}`} style={{ left: `${position}%` }}><strong>{shortDash(point.balance)} DASH</strong><br /><span className='muted'>{formatTime(point.time)}</span></div>}
       </div>
       <div className='chart-axis'><span>{formatDate(start)}</span><span>Now</span></div>
     </div>

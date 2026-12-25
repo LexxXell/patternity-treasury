@@ -1,6 +1,6 @@
 import { join, normalize, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { BrowserWindow, net, protocol, session, type WebContents } from 'electron'
+import { BrowserWindow, net, protocol, screen, session, type WebContents } from 'electron'
 
 export const APP_ORIGIN = 'app://treasury'
 
@@ -58,11 +58,13 @@ export function createWindow (options: { preload: string, icon: string, devUrl: 
   session.defaultSession.setPermissionCheckHandler((_, permission) => permission === 'clipboard-sanitized-write')
   session.defaultSession.setSpellCheckerEnabled(false)
 
+  // A display scale of 125% or more leaves less room than the resolution suggests
+  const { width, height } = screen.getPrimaryDisplay().workAreaSize
   const window = new BrowserWindow({
-    width: 1320,
-    height: 860,
-    minWidth: 980,
-    minHeight: 640,
+    width: Math.min(1320, width),
+    height: Math.min(860, height),
+    minWidth: Math.min(860, width),
+    minHeight: Math.min(560, height),
     show: false,
     backgroundColor: '#0d0b27',
     autoHideMenuBar: true,
