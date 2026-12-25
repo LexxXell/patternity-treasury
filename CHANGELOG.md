@@ -1,0 +1,45 @@
+# Changelog
+
+All versions are previews without an independent audit. Versions without a link were not
+released as packages.
+
+## v0.4.1 — 2026-12-25
+
+- A panel covers the sign-in screen while a treasury is opened, created or restored.
+- Documentation: user guide, development guide, changelog, license file.
+
+## v0.4.0 — 2026-12-25
+
+- Optional PIN of 4 digits for the time of a session, with 3 attempts and a spending limit.
+- The Lock button also forgets the access of the PIN.
+
+## v0.3.4 — 2026-12-25
+
+- The other side of a payment is shown on one line and is copied in one piece.
+
+## v0.3.3 — 2026-12-25
+
+- Transactions show who was paid and where a payment came from, also in the CSV report.
+
+## [v0.3.2](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.3.2) — 2026-12-25
+
+- Packages for macOS, Apple Silicon and Intel.
+- Only the data that people copy can be selected in the window.
+
+## [v0.3.1](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.3.1) — 2026-12-25
+
+- The window fits scaled displays, the hint of the chart is not cut off.
+
+## [v0.3.0](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.3.0) — 2026-12-25
+
+- Dust from strangers is set aside.
+- Packages for Windows and Linux.
+
+## v0.2.0 — 2026-12-25
+
+- New interface.
+
+## v0.1.0 — 2026-12-25
+
+- Wallet, projects, addresses, proposals, notes, encrypted records on Dash Platform,
+  `.dash` names, backups and recovery.

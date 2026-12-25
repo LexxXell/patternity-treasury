@@ -4,7 +4,7 @@
   "version": "0.4.1",
   "description": "Local desktop treasury for organizations on Dash: HD wallet, projects and encrypted metadata on Dash Platform",
   "author": "Patternity",
-  "homepage": "https://patternity.github.io",
+  "homepage": "https://patternity.dev",
   "license": "MIT",
   "private": true,
   "type": "module",

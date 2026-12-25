@@ -1,6 +1,12 @@
 # Architecture
 
-```
+This document describes v0.4.1.
+
+![The window, the main process, the keys and the network](images/architecture.svg)
+
+## Layers
+
+```text
 renderer (React, sandbox, no network)
    │  invoke(channel, input), one IPC channel
 main/routes.ts        known channel + strict zod schema
@@ -120,3 +126,7 @@ of creation. The network charges the real price.
 Dashscan, queried by single addresses. An xpub never leaves the main process.
 Payments are broadcast through DAPI. A confirmed history deeper than 100 blocks is
 not requested again.
+
+---
+
+End of document.

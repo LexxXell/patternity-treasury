@@ -14,3 +14,7 @@ Adapted from Dash Desktop Wallet (MIT, pshenmic): the set of identity keys and
 their paths, the format of the asset lock, `build/pruneForeignBinaries.cjs`.
 
 The Patternity mark belongs to Patternity.
+
+---
+
+End of document.

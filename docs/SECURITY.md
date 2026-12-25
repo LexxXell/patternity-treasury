@@ -1,5 +1,12 @@
 # Security
 
+This document applies to v0.4.1. There was no independent audit.
+
+## Report a vulnerability
+
+Write privately to the owner of the repository. Do not open a public issue, and never send a
+recovery phrase.
+
 ## Protection
 
 - **Vault**: scrypt (N=2^17, r=8, p=1), AES-256-GCM, versioned. The phrase opens only with the master password.
@@ -38,3 +45,7 @@ This is a self-review, not an independent or professional audit.
 - The master password does not protect against rollback of local files to an older copy.
 - The packages have no publisher certificate. The macOS one has only an ad-hoc signature. Compare the files with `SHA256SUMS`.
 - No support of hardware wallets or multisig.
+
+---
+
+End of document.

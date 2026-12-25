@@ -1,45 +1,127 @@
+<!-- site-name: Patternity Treasury -->
+<!-- site-tagline: A local desktop treasury for organizations on Dash, recoverable from one phrase. -->
+<!-- site-status: Preview v0.4.1 -->
+<!-- site-track: engineering -->
+<!-- site-links: [User guide](docs/USER-GUIDE.md) [Security](docs/SECURITY.md) [Architecture](docs/ARCHITECTURE.md) -->
+<!-- site-image: ![Overview of a testnet treasury](docs/images/overview.png) -->
+<!-- site-landing: treasury -->
+
+![Patternity Treasury](docs/images/banner.svg)
+
 # Patternity Treasury
 
-A local desktop treasury for an organization on Dash. One recovery phrase
-restores the wallet, the projects, the addresses, the proposals and the notes.
+<!-- site-description -->
+A desktop application that keeps the DASH of an organization separated by project.
+One recovery phrase restores the wallet and its published projects, labels and notes.
+<!-- /site-description -->
+
 There is no server, no account and no telemetry.
 
-- **Dash Core** is the truth about money. Balances and history are never copied to Platform.
-- **Dash Platform** keeps the names, labels and notes, encrypted on your computer.
-- **NDK-1** derives the encryption keys from the same recovery phrase.
+[Download](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.4.1) ·
+[User guide](docs/USER-GUIDE.md) ·
+[Recovery](docs/RECOVERY.md) ·
+[Security](docs/SECURITY.md) ·
+[Architecture](docs/ARCHITECTURE.md) ·
+[Changelog](CHANGELOG.md)
 
-> Version 0.1. The code had only the review of its own author, see
-> [docs/SECURITY.md](docs/SECURITY.md). Do not keep significant funds in it before
-> an independent review.
+![Overview of a testnet treasury](docs/images/overview.png)
 
-## Run
+## Status
 
-Node.js 22 or newer.
+| | |
+| --- | --- |
+| Version | v0.4.1, preview |
+| Testnet | All functions. The Data Contract is registered |
+| Mainnet | Payments and local records, not tested with real funds. Publishing of records needs a Data Contract, which is not registered |
+| Review | Only by the author. No independent audit |
 
-```bash
-npm install
-npm run dev          # development
-npm run build:linux  # AppImage and deb in dist/
-```
+Do not keep significant funds in it before an independent review.
 
-Packages for Windows, macOS and Linux are built by `.github/workflows/release.yml` from a
-tag `v*` and attached to the release.
+---
 
-## Checks
+<!-- site-section -->
+## What it does
 
-```bash
-npm run typecheck
-npm test                    # no network, public test phrases
-npm run test:app            # drives the built application without a window
-npm run contract:validate   # schema, and the contract on the network
-```
+- **Separates projects.** Every project owns a BIP44 account. Its coins and its
+  change stay in that account, unless you confirm a payment that combines projects.
+- **Explains the history.** Payments show the other side, a category and a note.
+  Reports are exported to CSV.
+- **Keeps DAO proposals.** A proposal is a record of a project, with its amounts and state.
+- **Registers `.dash` names.** Each project owns its names through an identity of its
+  own. A name points to that identity, not to a payment address.
+- **Encrypts records before publishing.** Projects, labels, notes and proposals are
+  stored on Dash Platform as ciphertext.
+- **Sets dust aside.** Coins below 0.0001 DASH from strangers are never spent, so they
+  can not be used to link addresses.
+<!-- /site-section -->
 
-`scripts/e2eTestnet.ts` repeats the complete scenario on testnet, it needs a
-phrase with about 0.4 tDASH in a file.
+<!-- site-section -->
+## How it works
+
+![The window, the main process, the keys and the network](docs/images/architecture.svg)
+
+| Part | Responsibility |
+| --- | --- |
+| Dash Core | The only truth about money. Balances and history are never copied to Platform |
+| Dash Platform | Encrypted records of the organization, and public `.dash` names |
+| [NDK-1](https://github.com/Patternity/ndk) | Derives the encryption keys from the same recovery phrase |
+| This computer | Holds the phrase encrypted with the master password, signs everything locally |
+
+The number of records, their approximate size and the time of every change are public.
+<!-- /site-section -->
+
+<!-- site-section -->
+## Install
+
+Packages are attached to
+[release v0.4.1](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.4.1).
+
+| System | File |
+| --- | --- |
+| Windows, x64 | `patternity-treasury-0.4.1-x64-setup.exe` |
+| macOS, Apple Silicon | `patternity-treasury-0.4.1-mac-arm64.dmg` |
+| macOS, Intel | `patternity-treasury-0.4.1-mac-x64.dmg` |
+| Linux, x64 | `patternity-treasury-0.4.1-x86_64.AppImage` or `patternity-treasury-0.4.1-amd64.deb` |
+
+The packages have no publisher certificate, so Windows and macOS show a warning.
+Compare the file with `SHA256SUMS` of the release before the first start. The
+[user guide](docs/USER-GUIDE.md#install) describes the steps for each system.
+
+Start with testnet: its coins have no value.
+<!-- /site-section -->
+
+<!-- site-section -->
+## What is not finished
+
+- No independent security audit.
+- No Data Contract on mainnet: records stay on the computer and in backups there.
+- No hardware wallets and no multisignature.
+- No Platform tokens, Platform address payments or shielded transfers.
+- No publisher certificates for Windows and macOS.
+<!-- /site-section -->
+
+---
 
 ## Documents
 
-- [Architecture](docs/ARCHITECTURE.md): layers, derivation, contract, synchronization, fees
-- [Recovery and backups](docs/RECOVERY.md)
-- [Security](docs/SECURITY.md): protection, audit, limits
-- [Third-party code](docs/THIRD_PARTY.md)
+| Document | Content |
+| --- | --- |
+| [User guide](docs/USER-GUIDE.md) | Installation, projects, payments, publishing, names, PIN |
+| [Recovery and backups](docs/RECOVERY.md) | What the phrase restores, what it does not, the three backup files |
+| [Security](docs/SECURITY.md) | Protection, self-review, limits, how to report a vulnerability |
+| [Architecture](docs/ARCHITECTURE.md) | Layers, derivation, Data Contract, synchronization, fees |
+| [Development](docs/DEVELOPMENT.md) | Build, checks, releases, conventions |
+| [Third-party code](docs/THIRD_PARTY.md) | Components and licenses |
+| [Changelog](CHANGELOG.md) | Changes by version |
+
+Screenshots show a testnet wallet. Its coins have no value, its names are examples.
+
+## License
+
+[MIT](LICENSE). Components keep their own licenses, see
+[Third-party code](docs/THIRD_PARTY.md). The Patternity mark is not covered by the
+license and belongs to Patternity.
+
+---
+
+© Patternity

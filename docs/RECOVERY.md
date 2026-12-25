@@ -2,11 +2,12 @@
 
 ## From the recovery phrase
 
-1. Start the application, choose **Restore treasury**.
+1. Start the application, choose **Restore from a phrase**.
 2. Enter the phrase, the BIP39 passphrase if you used one, the network and a new master password.
    A “-” before the first word skips the BIP39 checksum. The words are still checked
    against the word list, but a wrong order then opens another, empty wallet.
-3. On **Finish the recovery** enter the master password and press **Find on Platform**.
+3. The search on Platform starts by itself. If it could not finish, **Finish the recovery**
+   asks for the master password and repeats it.
 
 The identity, contract, projects, addresses, proposals and notes come from
 Platform, the balances and history from the chain.
@@ -41,8 +42,13 @@ Import of a metadata backup only adds absent records.
 - Windows: `%APPDATA%\Patternity Treasury\`
 - macOS: `~/Library/Application Support/Patternity Treasury/`
 
-Files
+Files:
 
 - `vault.json`: encrypted phrase, passphrase and workspace key
 - `workspace.enc`: encrypted cache, xpubs, records, unfinished payments
-- `keyring.bin`: only with passwordless watch-only access
+- `keyring.bin`: only with **View without a password**
+- `local.json`: time of the last opening and the name on the sign-in screen, not encrypted
+
+---
+
+End of document.

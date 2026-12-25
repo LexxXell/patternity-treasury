@@ -88,6 +88,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with:
           pattern: package-*
@@ -95,10 +96,17 @@ jobs:
           merge-multiple: true
       - run: sha256sum -- * > SHA256SUMS && cat SHA256SUMS
         working-directory: packages
-      - run: gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --prerelease --title "Patternity Treasury $GITHUB_REF_NAME" --notes "$NOTES"
+      # The section of this version, without its heading
+      - run: |
+          awk -v version="$GITHUB_REF_NAME" '/^## /{ on = $2 == version || index($2, "[" version "]") == 1; next } on' CHANGELOG.md > notes.md
+          test -s notes.md
+          printf '%s\n' "$NOTES" >> notes.md
+          gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --prerelease --title "Patternity Treasury $GITHUB_REF_NAME" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
+            ## Install
+
             Preview for trying out on testnet. It had no independent audit, do not keep significant funds in it.
 
             - Windows: `*-setup.exe`. The installer is not signed, so SmartScreen warns about an unknown publisher.
