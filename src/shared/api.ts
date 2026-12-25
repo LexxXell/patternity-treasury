@@ -72,6 +72,8 @@ export interface Api {
   'report.save': (input: { report: Report, scope: ReportScope }) => { path: string } | null
 
   'project.create': (input: Pick<ProjectData, 'name' | 'description' | 'website'>) => string
+  /** The master password is needed to turn it on */
+  'project.setChange': (input: { id: string, toSource: boolean, password: string }) => void
   'project.update': (input: { id: string } & Pick<ProjectData, 'name' | 'description' | 'website' | 'archived'>) => void
   'address.create': (input: Pick<AddressData, 'projectId' | 'purpose' | 'label' | 'description'>) => string
   'address.update': (input: { id: string } & Pick<AddressData, 'label' | 'purpose' | 'description' | 'archived'>) => void

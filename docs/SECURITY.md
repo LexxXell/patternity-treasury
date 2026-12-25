@@ -17,6 +17,7 @@ recovery phrase.
 - **Sign-in screen**: `local.json` keeps the time of the last opening and, only if you set it, a name of the treasury. It is not encrypted, because it is shown before the password.
 - **Removal** deletes the local files of a closed treasury after its code is typed. The disk may keep traces of the encrypted files.
 - **Dust filter**: a coin below 0.0001 DASH (adjustable) that came from a stranger is never chosen for a payment, an identity or a name, and is not in the balance. Otherwise spending it would link addresses and projects on the public chain. Own transfers and change are not affected. The limit is local, so it is the default again after a recovery from the phrase.
+- **Change address**: a new one for every payment. A project can return the change to the address that paid, for a published address that should show its balance. This links its payments, shows the amounts, and leaves coins on an address with a known public key. It is off by default, and needs the master password and not the PIN to turn on. Another installation of the same treasury gets the setting with the records.
 - **Lock**: by button, after inactivity, on suspend and on screen lock.
 - **Renderer**: sandbox, context isolation, no Node.js, no network (`connect-src 'none'`), no navigation, windows or permissions. Files are chosen by the main process, the renderer never names a path.
 - **Payments**: inputs are compared with their previous transactions before signing. The signed bytes are saved before the broadcast, and an uncertain result repeats only these bytes.

@@ -24,6 +24,8 @@ export interface ProjectData {
   accountIndex: number
   archived: boolean
   createdAt: number
+  /** Change goes back to the address that paid. Absent means a new address for every change */
+  changeToSource?: boolean
   /**
    * Public key and chain code of the account in base64url, added when the treasury is
    * shared. The holders of a link derive the addresses from it, the renderer never gets it
@@ -380,6 +382,8 @@ export interface SendPreview {
   fee: bigint
   change: bigint
   changeAddress: string | null
+  /** The change goes back to an address that pays, see ProjectData.changeToSource */
+  changeToSource: boolean
   inputs: Array<{ txid: string, vout: number, address: string, amount: bigint, project: string }>
   mixesProjects: boolean
   unsignedHex: string

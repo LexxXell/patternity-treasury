@@ -76,13 +76,14 @@ export function SendModal (props: { projectId: string | null, onClose: () => voi
           {note !== '' && <><dt>Note</dt><dd className='wrap'>{note}</dd></>}
         </dl>
         {preview.mixesProjects && <Notice tone='warn'>This payment combines coins of several projects. The change goes to {projectName(view, projectIds[0])}, and the projects become linked on the public chain.</Notice>}
+        {preview.changeToSource && <Notice tone='info'>The change of {shortDash(preview.change)} DASH goes back to the address that pays, as set in the project. Everyone can see which part of this payment is yours.</Notice>}
         <details>
           <summary>Coins and change</summary>
           <table>
             <thead><tr><th>Address</th><th>Project</th><th className='right'>DASH</th></tr></thead>
             <tbody>
               {preview.inputs.map(input => <tr key={`${input.txid}:${input.vout}`}><td className='mono' title={input.address}>{short(input.address)}</td><td>{input.project}</td><td className='right money'>{formatDash(input.amount)}</td></tr>)}
-              {preview.changeAddress != null && <tr><td className='mono' title={preview.changeAddress}>{short(preview.changeAddress)}</td><td>Change, comes back</td><td className='right money'>{formatDash(preview.change)}</td></tr>}
+              {preview.changeAddress != null && <tr><td className='mono' title={preview.changeAddress}>{short(preview.changeAddress)}</td><td>{preview.changeToSource ? 'Change, back to the same address' : 'Change, to a new address of yours'}</td><td className='right money'>{formatDash(preview.change)}</td></tr>}
             </tbody>
           </table>
           <p className='row' style={{ marginTop: 12 }}><span className='muted fine'>Unsigned transaction, {preview.unsignedHex.length / 2} bytes</span><Copy value={preview.unsignedHex} label='Copy' /></p>

@@ -40,6 +40,10 @@ main/TreasuryContext  services and the state of the open treasury
 | Identity of a project (DPNS) | the same path, identity index = account of the project |
 | Metadata, record index, backup | NDK-1, see below |
 
+A payment sends its change to a new address of the change branch. A project with
+`changeToSource` in its record sends it back to the address with the largest share of
+the inputs. In a payment of several projects the first one decides and gets the change.
+
 Testnet uses coin type 1. A project owns a whole BIP44 account, so its change
 never leaves it and renaming touches no key. Public keys of the next accounts are
 prepared while the phrase is available, therefore new projects and addresses need

@@ -203,6 +203,7 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
     },
 
     'project.create': { schema: z.strictObject(project), run: async input => await metadata.createProject(input) },
+    'project.setChange': { schema: z.strictObject({ id, toSource: z.boolean(), password: z.string().max(1000) }), run: async ({ id, toSource, password }) => await metadata.setChange(id, toSource, password) },
     'project.update': { schema: z.strictObject({ ...project, id, archived: z.boolean() }), run: async ({ id, ...input }) => await metadata.updateProject(id, input) },
     'address.create': { schema: z.strictObject({ ...address, projectId: id.nullable() }), run: async input => await metadata.createAddress(input) },
     'address.update': { schema: z.strictObject({ ...address, id, archived: z.boolean() }), run: async ({ id, ...input }) => await metadata.updateAddress(id, input) },

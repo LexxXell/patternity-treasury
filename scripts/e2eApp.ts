@@ -306,6 +306,15 @@ async function screens (app: ElectronApplication, page: Page): Promise<void> {
   check('projects are restored', await page.locator('.tile').count() === 4)
   await page.locator('.tile', { hasText: 'DashABC' }).click()
   await page.screenshot({ path: join(output, '22-project.png') })
+  // Shown, not turned on
+  await page.getByRole('button', { name: 'Project actions' }).click()
+  await page.getByRole('button', { name: 'Return change to the same address…' }).click()
+  await fits(page, 'Change address')
+  await page.waitForTimeout(250)
+  await page.screenshot({ path: join(output, '22-change.png') })
+  check('the change setting needs the master password', await page.getByRole('button', { name: 'Turn on' }).isDisabled())
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
   await page.getByRole('tab', { name: 'DAO proposals' }).click()
   check('the proposal is restored', await page.getByText('DashABC January 2027').count() === 1)
 

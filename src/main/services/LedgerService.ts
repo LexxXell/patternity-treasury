@@ -124,8 +124,7 @@ export class LedgerService {
     const transferOut = sum(tx.outputs.filter(output => isOwn(output.address) && !inScope(output.address)).map(output => output.amount))
 
     if (external === 0n) {
-      // Outputs on the change branch are not a movement of funds
-      const moved = sum(scopeOutputs.filter(output => owned.get(output.address as string)?.branch === 0).map(output => output.amount))
+      const moved = sum(this.withoutChange(tx, scopeOutputs, owned).map(output => output.amount))
 
       return { ...base, direction: 'internal', amount: transferOut > 0n ? transferOut : moved, transferOut, fee, uncertainty: null }
     }
@@ -199,6 +198,18 @@ export class LedgerService {
     return totals
   }
 
+  /**
+   * Change is not a movement of funds: an output on the change branch, or one that goes
+   * back to an address that paid. When nothing else is left, the address paid itself.
+   */
+  private withoutChange (tx: CoreTx, outputs: CoreTx['outputs'], owned: OwnedMap): CoreTx['outputs'] {
+    const received = outputs.filter(({ address }) => address != null && owned.get(address)?.branch === 0)
+    const paying = new Set(tx.inputs.map(({ address }) => address))
+    const moved = received.filter(({ address }) => !paying.has(address))
+
+    return moved.length > 0 ? moved : received
+  }
+
   private counterparties (tx: CoreTx, owned: OwnedMap): Counterparty[] {
     const own = (address: string | null): OwnedAddress | undefined => address != null ? owned.get(address) : undefined
     const ownInputs = tx.inputs.filter(input => own(input.address) != null).length
@@ -213,7 +224,7 @@ export class LedgerService {
     }
 
     const external = tx.outputs.filter(output => own(output.address) == null)
-    const paid = external.length > 0 ? external : tx.outputs.filter(output => own(output.address)?.branch === 0)
+    const paid = external.length > 0 ? external : this.withoutChange(tx, tx.outputs, owned)
 
     return paid.map(({ address, amount }) => ({ address, amount }))
   }

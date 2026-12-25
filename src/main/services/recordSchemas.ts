@@ -13,7 +13,7 @@ const accountKey = z.string().regex(/^[\w-]{87}$/).optional()
  */
 export const RECORD_SCHEMAS: Record<RecordKind, z.ZodType> = {
   treasury: z.looseObject({ name: text, description: text, website: text, createdAt: time, accountKey }),
-  project: z.looseObject({ name: text, description: text, website: text, accountIndex, archived: z.boolean(), createdAt: time, accountKey }),
+  project: z.looseObject({ name: text, description: text, website: text, accountIndex, archived: z.boolean(), createdAt: time, changeToSource: z.boolean().optional(), accountKey }),
   address: z.looseObject({
     projectId: reference,
     accountIndex,

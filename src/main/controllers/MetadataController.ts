@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { RESERVE_ACCOUNT } from '../../shared/constants'
 import type { AddressData, ProjectData, ProposalData, TxNoteData } from '../../shared/types'
+import { isPin } from '../services/VaultService'
 import type { Workspace } from '../services/WorkspaceStore'
 import type { TreasuryContext } from '../TreasuryContext'
 
@@ -42,6 +43,33 @@ export class MetadataController {
 
     this.assertUniqueName(session.workspace, input.name, id)
     this.context.putRecord(session.workspace, 'project', id, { ...project.data, ...input })
+    await this.context.persist(session)
+  }
+
+  /** Reusing an address costs privacy, so turning it on needs the master password. Turning it off is always allowed */
+  setChange = async (id: string, toSource: boolean, password: string): Promise<void> => {
+    const session = this.context.requireRecovered()
+
+    if (toSource) {
+      if (isPin(password)) {
+        throw new Error('This needs the master password, not the PIN')
+      }
+
+      await this.context.vault.openSecrets(session.vault, password)
+    }
+
+    // Read after the password: the record may have changed in the meantime
+    const project = this.context.record(session.workspace, 'project', id)
+
+    if (project == null) {
+      throw new Error('Project not found')
+    }
+
+    if ((project.data.changeToSource === true) === toSource) {
+      return
+    }
+
+    this.context.putRecord(session.workspace, 'project', id, { ...project.data, changeToSource: toSource })
     await this.context.persist(session)
   }
 

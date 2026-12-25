@@ -77,6 +77,13 @@ A project has its own account in the wallet. Coins sent to its addresses, and th
 change of its payments, stay in that account. Renaming or archiving a project moves
 no coins.
 
+The change of a payment goes to a new address of the same project, so the balance of the
+project stays right, while the address that paid may become empty. For a project with a
+published address there is **⋯ → Return change to the same address…**: the change then
+goes back to the address that paid, or to the one that paid most. This is less private,
+so it is off by default and asks for the master password. The setting is published with
+the project and comes back after a recovery.
+
 An address has a label and a purpose, for example **Donations**. An archived address
 stays valid and is still watched.
 

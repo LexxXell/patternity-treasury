@@ -13,10 +13,15 @@ interface PreparedSend extends BuiltTransaction {
   sessionId: string
   recipient: string
   amount: bigint
-  changeKey: string
-  changeIndex: number
+  issued: IssuedChange | null
   note: string
   category: string
+}
+
+/** A change address that was not used before, its index is taken once the payment is signed */
+export interface IssuedChange {
+  key: string
+  index: number
 }
 
 /** Balances, history and payments */
@@ -99,20 +104,42 @@ export class CoreController {
     })
   }
 
-  /** Builds with change on the change branch of the first project of the source */
-  build (workspace: Workspace, source: CoinSource, outputs: OutputFactory): BuiltTransaction & { changeKey: string, changeIndex: number, changeAddress: string } {
+  /**
+   * The change belongs to the first project of the source: a new address of its change
+   * branch, or the address that paid most when the project is set so.
+   */
+  build (workspace: Workspace, source: CoinSource, outputs: OutputFactory): BuiltTransaction & { issued: IssuedChange | null, changeAddress: string } {
     const [projectId] = source.projectIds
-    const account = projectId == null ? 0 : this.context.record(workspace, 'project', projectId)?.data.accountIndex
+    const project = projectId != null ? this.context.record(workspace, 'project', projectId)?.data : undefined
+    const account = projectId == null ? 0 : project?.accountIndex
 
     if (account == null) {
       throw new Error('Select a project to pay from')
     }
 
-    const changeKey = `${account}/1`
-    const changeIndex = workspace.nextIndex[changeKey] ?? 0
-    const changeAddress = this.context.derive(workspace, account, 1, changeIndex)
+    const key = `${account}/1`
+    const index = workspace.nextIndex[key] ?? 0
+    const fresh = this.context.derive(workspace, account, 1, index)
+    const owned = this.context.owned(workspace)
+    const built = this.context.transactions.build(this.spendable(workspace, source), outputs, inputs =>
+      (project?.changeToSource === true ? this.largestSource(inputs.filter(({ address }) => owned.get(address)?.accountIndex === account)) : null) ?? fresh)
 
-    return { ...this.context.transactions.build(this.spendable(workspace, source), outputs, changeAddress), changeKey, changeIndex, changeAddress }
+    return { ...built, issued: built.change > 0n && built.changeAddress === fresh ? { key, index } : null }
+  }
+
+  /** null when the project itself pays nothing, its coins may be left out of a combined payment */
+  private largestSource (inputs: Utxo[]): string | null {
+    const paid = new Map<string, bigint>()
+    inputs.forEach(({ address, amount }) => paid.set(address, (paid.get(address) ?? 0n) + amount))
+
+    return [...paid].sort(([, a], [, b]) => a < b ? 1 : a > b ? -1 : 0)[0]?.[0] ?? null
+  }
+
+  /** An index is never offered again, also when a refresh moved it further */
+  takeChange (workspace: Workspace, issued: IssuedChange | null): void {
+    if (issued != null) {
+      workspace.nextIndex[issued.key] = Math.max(workspace.nextIndex[issued.key] ?? 0, issued.index + 1)
+    }
   }
 
   signingKeys (workspace: Workspace, seed: Uint8Array, inputs: Utxo[]): Uint8Array[] {
@@ -161,6 +188,7 @@ export class CoreController {
       fee: built.fee,
       change: built.change,
       changeAddress: built.change > 0n ? built.changeAddress : null,
+      changeToSource: built.change > 0n && built.issued == null,
       inputs: built.inputs.map(({ txid, vout, address, amount }) => ({ txid, vout, address, amount, project: this.projectName(workspace, owned.get(address)?.projectId ?? null) })),
       mixesProjects: projects.size > 1,
       unsignedHex: built.transaction.hex()
@@ -208,9 +236,7 @@ export class CoreController {
     }
     workspace.sends.push(send)
 
-    if (prepared.change > 0n) {
-      workspace.nextIndex[prepared.changeKey] = Math.max(workspace.nextIndex[prepared.changeKey] ?? 0, prepared.changeIndex + 1)
-    }
+    this.takeChange(workspace, prepared.issued)
 
     if (prepared.note !== '' || prepared.category !== '') {
       this.context.putRecord(workspace, 'txNote', this.context.recordId(workspace, `tx:${send.txid}`),

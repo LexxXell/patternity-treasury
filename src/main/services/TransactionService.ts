@@ -42,9 +42,10 @@ export class TransactionService {
 
   /**
    * Largest coins first, as in the Dash Desktop Wallet. The fee follows the real
-   * signed size; change below the dust limit is added to the fee.
+   * signed size; change below the dust limit is added to the fee. The address of the
+   * change may depend on the chosen coins.
    */
-  build (utxos: Utxo[], factory: OutputFactory, changeAddress: string): BuiltTransaction {
+  build (utxos: Utxo[], factory: OutputFactory, changeFor: (inputs: Utxo[]) => string): BuiltTransaction & { changeAddress: string } {
     const sorted = [...utxos].sort((a, b) => a.amount < b.amount ? 1 : a.amount > b.amount ? -1 : 0)
     const inputs: Utxo[] = []
 
@@ -52,20 +53,21 @@ export class TransactionService {
       inputs.push(utxo)
       const total = inputs.reduce((sum, input) => sum + input.amount, 0n)
 
+      const changeAddress = changeFor(inputs)
       const withChange = this.assemble(inputs, factory, changeAddress, DUST_THRESHOLD)
       const target = withChange.outputs.slice(0, -1).reduce((sum, output) => sum + output.satoshis, 0n)
       const fee = this.size(withChange) * FEE_PER_BYTE
       const change = total - target - fee
 
       if (change >= DUST_THRESHOLD) {
-        return this.checked({ transaction: this.assemble(inputs, factory, changeAddress, change), inputs, fee, change })
+        return this.checked({ transaction: this.assemble(inputs, factory, changeAddress, change), inputs, fee, change }, changeAddress)
       }
 
       const exact = this.assemble(inputs, factory)
       const rest = total - target
 
       if (rest >= this.size(exact) * FEE_PER_BYTE) {
-        return this.checked({ transaction: exact, inputs, fee: rest, change: 0n })
+        return this.checked({ transaction: exact, inputs, fee: rest, change: 0n }, changeAddress)
       }
     }
 
@@ -119,12 +121,12 @@ export class TransactionService {
     return BigInt(transaction.bytes().length + transaction.inputs.length * (108 - 25))
   }
 
-  private checked (built: BuiltTransaction): BuiltTransaction {
+  private checked (built: BuiltTransaction, changeAddress: string): BuiltTransaction & { changeAddress: string } {
     if (built.fee > MAX_FEE) {
       throw new Error('Network fee is unreasonably high, combine fewer coins')
     }
 
-    return built
+    return { ...built, changeAddress }
   }
 
   private p2pkhScript (address: string): Script {

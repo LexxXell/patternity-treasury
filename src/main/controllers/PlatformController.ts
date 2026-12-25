@@ -428,9 +428,7 @@ export class PlatformController {
       this.context.transactions.sign(built.transaction, keys, network)
       keys.forEach(key => key.fill(0))
 
-      if (built.change > 0n) {
-        workspace.nextIndex[built.changeKey] = Math.max(workspace.nextIndex[built.changeKey] ?? 0, built.changeIndex + 1)
-      }
+      this.core.takeChange(workspace, built.issued)
 
       return {
         id: randomUUID(),
