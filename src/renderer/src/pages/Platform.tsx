@@ -22,16 +22,25 @@ export function Platform () {
   const locks = view.assetLocks.filter(lock => lock.status !== 'done')
   const ready = platform.identityId != null && platform.contractId != null
   const publishable = platform.pending.length - conflicts.length
+  const incomplete = platform.unread > 0 && platform.pending.length === 0 && platform.initialized
+  const title = platform.pending.length > 0
+    ? plural(platform.pending.length, 'unpublished change')
+    : incomplete ? 'Records incomplete' : platform.initialized ? 'Everything is published' : 'Nothing is published yet'
+  const recovery = platform.pending.length > 0
+    ? 'Until they are published, the recovery phrase alone does not bring them back.'
+    : incomplete
+      ? 'Some records could not be read. Keep your backups until you can load and verify all projects, labels, notes and funding sources.'
+      : platform.initialized ? 'The recovery phrase alone brings back all projects, labels, notes and funding sources.' : 'Projects, labels, notes and funding sources are kept only on this computer.'
 
   return (
     <>
-      <Card title={platform.pending.length > 0 ? plural(platform.pending.length, 'unpublished change') : platform.initialized ? 'Everything is published' : 'Nothing is published yet'} actions={
+      <Card title={title} actions={
         <>
           <button disabled={action.busy || !ready} onClick={() => { void action.run(async () => await call('platform.pull', null)) }}>{action.busy ? 'Loading…' : 'Load changes'}</button>
           <button className='primary' disabled={action.busy || !ready || publishable === 0 || !view.recovery.complete} onClick={() => setDialog('synchronize')}>Publish</button>
         </>
       }>
-        <p className='soft'>{platform.pending.length > 0 ? 'Until they are published, the recovery phrase alone does not bring them back.' : platform.initialized ? 'The recovery phrase alone brings back all projects, labels, notes and funding sources.' : 'Projects, labels, notes and funding sources are kept only on this computer.'} They are encrypted here before publishing. The number of records, their approximate size and the time of every change stay public.</p>
+        <p className='soft'>{recovery} They are encrypted here before publishing. The number of records, their approximate size and the time of every change stay public.</p>
         {!ready && platform.pending.length > 0 && <Notice tone='info'>{platform.identityId == null ? 'Create an identity below, it is needed for publishing.' : `No Data Contract is known for ${view.network}, publishing is not possible yet.`}</Notice>}
         {platform.pending.length > 0 && (
           <table>

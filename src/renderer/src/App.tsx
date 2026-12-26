@@ -208,7 +208,9 @@ function SyncStatus (props: { onOpen: () => void }) {
       ? ['bad', plural(conflicts, 'conflict'), 'Choose what to keep']
       : pending.length > 0
         ? ['warn', plural(pending.length, 'unpublished change'), identityId == null ? 'Only on this computer' : 'Publish to back them up']
-        : initialized ? ['good', 'Metadata published', ago(Math.max(lastSync ?? 0, lastPull ?? 0))] : ['', 'Nothing to publish', 'No projects yet']
+        : view.platform.unread > 0
+          ? ['warn', 'Records incomplete', 'Load changes again']
+          : initialized ? ['good', 'Metadata published', ago(Math.max(lastSync ?? 0, lastPull ?? 0))] : ['', 'Nothing to publish', 'No projects yet']
 
   return <button className='sync' onClick={props.onOpen}><span className={`state ${tone}`} /><span><span>{title}</span><small className='ellipsis'>{text}</small></span></button>
 }
