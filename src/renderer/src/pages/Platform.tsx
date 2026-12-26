@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { formatCredits, formatDash, parseDash } from '../../../shared/money'
 import type { RecordData } from '../../../shared/types'
+import { DiscardButton } from '../DiscardButton'
 import { Badge, Card, Copy, Field, FormModal, Notice, PasswordModal, ProjectSelect, Result, SecretField } from '../components'
 import { ago, call, formatTime, plural, projectName, readAmount, short, useAction, useTreasury } from '../lib'
 
@@ -56,7 +57,7 @@ export function Platform () {
           {lock.error != null && <Notice tone='warn'>{lock.error}</Notice>}
           <div className='row'>
             <button className='primary' onClick={() => setResuming(lock.id)}>Continue</button>
-            {lock.discardable && <button className='danger' onClick={() => { void action.run(async () => { await call('platform.discardLock', { id: lock.id }) }) }}>Discard</button>}
+            {lock.discardable && <DiscardButton item={lock} action={action} />}
           </div>
         </Card>
       ))}

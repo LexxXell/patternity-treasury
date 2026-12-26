@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Page } from '../App'
 import { Backdrop } from '../Backdrop'
 import { BalanceChart } from '../BalanceChart'
+import { DiscardButton } from '../DiscardButton'
 import { Card, Money, Notice, ProjectGlyph, Result, Totals, TransactionList, Worth } from '../components'
 import { Icon } from '../icons'
 import type { LedgerEntry } from '../../../shared/types'
@@ -104,7 +105,7 @@ function UnsettledPayments () {
         <div className='spread' key={send.id}>
           <div><strong className='money'>{shortDash(send.amount)} {symbol}</strong> to <span title={send.recipient}>{knownAddress(view, send.recipient)?.name ?? <span className='mono'>{short(send.recipient)}</span>}</span><div className='muted fine'>{formatTime(send.createdAt)}{send.error != null && ` · ${send.error}`}</div></div>
           <div className='row'>
-            <button className='small danger' disabled={action.busy} onClick={() => { void action.run(async () => { await call('send.discard', { id: send.id }); return 'The payment was discarded, its coins are free' }) }}>Discard</button>
+            <DiscardButton item={send} action={action} />
             <button className='small' disabled={action.busy} onClick={() => { void action.run(async () => { await call('send.retry', { id: send.id }) }) }}>Check and resend</button>
           </div>
         </div>
