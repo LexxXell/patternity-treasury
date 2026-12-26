@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { formatDash, parseDash } from '../../shared/money'
+import { parseDash } from '../../shared/money'
 import type { SendPreview } from '../../shared/types'
+import { PaymentReview } from './PaymentReview'
 import { RecipientField } from './RecipientField'
-import { AddressChunks, AddressOwner, Badge, CategoryInput, Copy, Field, LookalikeNotice, Modal, Money, Notice, ProjectGlyph, Result, SecretField, Worth } from './components'
-import { call, inUsd, isAddress, knownAddress, projectName, readAmount, RESERVE_NAME, short, shortDash, useAction, useTreasury } from './lib'
+import { Badge, CategoryInput, Field, Modal, Money, ProjectGlyph, Result } from './components'
+import { call, inUsd, isAddress, projectName, readAmount, RESERVE_NAME, short, shortDash, useAction, useTreasury } from './lib'
 
 export function SendModal (props: { projectId: string | null, recipient?: string, onClose: () => void }) {
   const view = useTreasury()
@@ -18,9 +19,6 @@ export function SendModal (props: { projectId: string | null, recipient?: string
   const [note, setNote] = useState('')
   const [category, setCategory] = useState('')
   const [preview, setPreview] = useState<SendPreview | null>(null)
-  const [password, setPassword] = useState('')
-  const [contactName, setContactName] = useState('')
-  const [result, setResult] = useState<string | null>(null)
 
   const addresses = view.addresses.filter(address => projectIds.includes(address.projectId) && address.balance > 0n)
   const toggle = <T, >(list: T[], item: T): T[] => list.includes(item) ? list.filter(other => other !== item) : [...list, item]
@@ -28,8 +26,6 @@ export function SendModal (props: { projectId: string | null, recipient?: string
     ? addresses.filter(({ id }) => addressIds.includes(id)).reduce((sum, { balance }) => sum + balance, 0n)
     : sources.filter(({ id }) => projectIds.includes(id)).reduce((sum, { balance }) => sum + balance, 0n)
   const value = readAmount(amount)
-  const known = knownAddress(view, recipient.trim())
-  const inside = known?.kind === 'own' && preview != null && preview.inputs.some(({ project }) => project !== known.name)
   const validRecipient = isAddress(view, recipient.trim())
   const tooMuch = value != null && value > available
 
@@ -39,75 +35,8 @@ export function SendModal (props: { projectId: string | null, recipient?: string
     })
   }
 
-  const confirm = async (): Promise<void> => {
-    await action.run(async () => {
-      setResult(await call('send.confirm', { id: preview?.id ?? '', password }))
-      setPassword('')
-      void call('core.refresh', null).catch(() => {})
-    })
-  }
-
-  if (result != null) {
-    const save = async (): Promise<void> => {
-      await action.run(async () => { await call('contact.save', { id: null, name: contactName, address: recipient.trim(), note: '' }) })
-    }
-
-    return (
-      <Modal title={result === 'sent' ? 'Payment sent' : 'Result not known yet'} onClose={props.onClose} onSubmit={() => { void save() }} footer={<button type='button' className='primary' onClick={props.onClose}>Done</button>}>
-        {result === 'sent'
-          ? <Notice tone='good'>The network accepted {preview != null && shortDash(preview.amount)} {symbol}. The payment is in the list of transactions.</Notice>
-          : <Notice tone='warn'>Do not pay again. The coins stay reserved, and “Check and resend” on the Overview page repeats this very transaction, so the recipient can not be paid twice.</Notice>}
-        {result === 'sent' && known == null && (
-          <Field label='Save the recipient to your contacts' hint='Links to your treasury never show the name'>
-            <span className='with-action'><input value={contactName} maxLength={100} placeholder='Name' onChange={event => setContactName(event.target.value)} /><button disabled={action.busy || contactName.trim() === ''}>Save</button></span>
-          </Field>
-        )}
-        {known?.kind === 'contact' && <AddressOwner known={known} />}
-        <Result action={action} />
-      </Modal>
-    )
-  }
-
   if (preview != null) {
-    return (
-      <Modal title='Check the payment' kind='wide' onClose={props.onClose} onSubmit={() => { void confirm() }} footer={
-        <>
-          <button type='button' className='ghost' disabled={action.busy} onClick={() => { setPreview(null); setPassword(''); action.clear() }}>Back</button>
-          <button className='primary' disabled={action.busy || password === ''}>{action.busy ? 'Sending…' : `Send ${shortDash(preview.amount)} ${symbol}`}</button>
-        </>
-      }>
-        <div className='pay'>
-          <span className='amount'><Money value={preview.amount} /><small>{symbol}</small></span>
-          {view.network === 'mainnet' && <Worth value={preview.amount} />}
-          {known != null ? <span className='row tight'><span className='muted'>to</span><AddressOwner known={known} /></span> : <span className='muted'>to an address that is not in your contacts</span>}
-          <AddressChunks value={preview.recipient} />
-        </div>
-        <LookalikeNotice address={preview.recipient} />
-        {view.network === 'mainnet' && <Notice tone='warn'>This payment moves real {symbol} and can not be reversed. Compare the whole address with the source you got it from.</Notice>}
-        <dl className='facts'>
-          <dt>From</dt><dd>{[...new Set(preview.inputs.map(({ project }) => project))].join(', ')}</dd>
-          <dt>Network fee</dt><dd className='money'>{formatDash(preview.fee)} {symbol}</dd>
-          <dt>Total</dt><dd className='money strong'>{formatDash(preview.amount + preview.fee)} {symbol}</dd>
-          {note !== '' && <><dt>Note</dt><dd className='wrap'>{note}</dd></>}
-        </dl>
-        {preview.mixesProjects && <Notice tone='warn'>This payment combines coins of several projects. The change goes to {projectName(view, projectIds[0])}, and the projects become linked on the public chain.</Notice>}
-        {inside && <Notice tone='info'>A transfer inside the treasury. The total stays the same apart from the fee, but the public chain shows that these addresses are connected.</Notice>}
-        {preview.changeToSource && <Notice tone='info'>The change of {shortDash(preview.change)} {symbol} goes back to the address that pays, as set in the project. Everyone can see which part of this payment is yours.</Notice>}
-        <details>
-          <summary>Coins and change</summary>
-          <table>
-            <thead><tr><th>Address</th><th>Project</th><th className='right'>{symbol}</th></tr></thead>
-            <tbody>
-              {preview.inputs.map(input => <tr key={`${input.txid}:${input.vout}`}><td className='mono' title={input.address}>{short(input.address)}</td><td>{input.project}</td><td className='right money'>{formatDash(input.amount)}</td></tr>)}
-              {preview.changeAddress != null && <tr><td className='mono' title={preview.changeAddress}>{short(preview.changeAddress)}</td><td>{preview.changeToSource ? 'Change, back to the same address' : 'Change, to a new address of yours'}</td><td className='right money'>{formatDash(preview.change)}</td></tr>}
-            </tbody>
-          </table>
-          <p className='row' style={{ marginTop: 12 }}><span className='muted fine'>Unsigned transaction, {preview.unsignedHex.length / 2} bytes</span><Copy value={preview.unsignedHex} label='Copy' /></p>
-        </details>
-        <SecretField value={password} onChange={setPassword} spend={preview.amount + preview.fee} autoFocus hint='The transaction is signed on this computer' />
-        <Result action={action} />
-      </Modal>
-    )
+    return <PaymentReview preview={preview} note={note} changeTo={projectName(view, projectIds[0])} onBack={() => { setPreview(null); action.clear() }} onClose={props.onClose} />
   }
 
   return (

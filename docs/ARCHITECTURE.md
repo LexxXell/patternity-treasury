@@ -27,6 +27,7 @@ main/TreasuryContext  services and the state of the open treasury
 | `PlatformService` | identities, contract, documents |
 | `SyncService` | merge, conflicts, order of publishing |
 | `ExportService` | CSV |
+| `DonationController` | finds and verifies the donation address of Patternity, then uses the ordinary payment |
 | `PriceService` | price of the coin in US dollars from CoinGecko |
 
 ## Blockchains

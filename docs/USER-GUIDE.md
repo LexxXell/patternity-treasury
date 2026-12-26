@@ -236,6 +236,15 @@ the key stays in the memory. See [Security](SECURITY.md).
 
 ---
 
+## Support Patternity
+
+The application is free. **Settings → About → Support Patternity** makes a voluntary donation: choose
+where to pay from, enter the amount, compare the address and confirm as any other payment. The
+address is read from Dash Platform and verified each time. When that is not possible, the window
+tells why and sends nothing. In this version no recipient is configured yet.
+
+---
+
 ## Before you use mainnet
 
 1. Restore the treasury from paper on testnet or in a second profile, so you know the phrase works.

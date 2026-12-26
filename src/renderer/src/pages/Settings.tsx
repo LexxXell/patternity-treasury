@@ -4,6 +4,7 @@ import { parseDash } from '../../../shared/money'
 import type { AppState } from '../../../shared/types'
 import { Card, Copy, Field, FormModal, isNewPassword, NewPassword, Notice, PasswordField, PasswordModal, Result, Tabs } from '../components'
 import { call, plural, readAmount, shortDash, useAction, useTreasury } from '../lib'
+import { DonationModal } from '../DonationModal'
 import { LabelModal } from '../Onboarding'
 import { Platform } from './Platform'
 import { Sharing } from './Sharing'
@@ -15,7 +16,7 @@ export function Settings (props: { state: AppState, tab: SettingsTab, onTab: (ta
 
   return (
     <>
-      <Tabs<SettingsTab> value={tab} onChange={props.onTab} items={[{ id: 'organization', label: 'Organization' }, { id: 'security', label: 'Security' }, { id: 'sharing', label: 'Sharing' }, { id: 'platform', label: 'Dash Platform' }, { id: 'backups', label: 'Backups' }, { id: 'details', label: 'Details' }]} />
+      <Tabs<SettingsTab> value={tab} onChange={props.onTab} items={[{ id: 'organization', label: 'Organization' }, { id: 'security', label: 'Security' }, { id: 'sharing', label: 'Sharing' }, { id: 'platform', label: 'Dash Platform' }, { id: 'backups', label: 'Backups' }, { id: 'details', label: 'About' }]} />
       {tab === 'organization' && <><General /><SignInName state={props.state} onChange={props.onChange} /></>}
       {tab === 'security' && <Security onChange={props.onChange} />}
       {tab === 'sharing' && <Sharing />}
@@ -189,16 +190,23 @@ function Backups () {
 
 function About () {
   const view = useTreasury()
+  const [donating, setDonating] = useState(false)
 
   return (
-    <Card title='Technical details'>
-      <dl className='facts'>
-        <dt>Network</dt><dd>{view.network}</dd>
-        <dt>Wallet fingerprint</dt><dd className='mono'>{view.fingerprint}</dd>
-        <dt>Treasury id</dt><dd className='mono wrap'>{view.treasuryId} <Copy value={view.treasuryId} /></dd>
-        <dt>Derivation</dt><dd>BIP39, BIP44 for payments, DIP-13 for the identity, NDK-1 for encryption</dd>
-        <dt>Balance source</dt><dd>Dashscan. It sees the addresses of the wallet and your IP address, never an xpub</dd>
-      </dl>
-    </Card>
+    <>
+      <Card>
+        <Setting title='Support Patternity' text='Patternity Treasury is free and stays free: no subscriptions and no service fees. If it helps you, you can make a voluntary donation.'><button disabled={!view.recovery.complete} onClick={() => setDonating(true)}>Support Patternity</button></Setting>
+        {donating && <DonationModal onClose={() => setDonating(false)} />}
+      </Card>
+      <Card title='Technical details'>
+        <dl className='facts'>
+          <dt>Network</dt><dd>{view.network}</dd>
+          <dt>Wallet fingerprint</dt><dd className='mono'>{view.fingerprint}</dd>
+          <dt>Treasury id</dt><dd className='mono wrap'>{view.treasuryId} <Copy value={view.treasuryId} /></dd>
+          <dt>Derivation</dt><dd>BIP39, BIP44 for payments, DIP-13 for the identity, NDK-1 for encryption</dd>
+          <dt>Balance source</dt><dd>Dashscan. It sees the addresses of the wallet and your IP address, never an xpub</dd>
+        </dl>
+      </Card>
+    </>
   )
 }

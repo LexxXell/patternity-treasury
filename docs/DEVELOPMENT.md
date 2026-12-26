@@ -25,6 +25,9 @@ npm run build:linux  # AppImage and deb in dist/, also build:win and build:mac
 `scripts/e2eApp.ts` takes a file with a testnet phrase as the second argument and then
 also checks a restored treasury. `E2E_SCALE=1.25` repeats it on a scaled display.
 
+`scripts/e2eShare.ts` checks links, contacts, funding sources and a donation between two test
+treasuries, see its first lines.
+
 `scripts/e2eTestnet.ts` repeats the complete scenario with real testnet transactions.
 It needs a phrase with about 0.4 tDASH in a file.
 

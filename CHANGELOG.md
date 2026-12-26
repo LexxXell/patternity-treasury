@@ -10,6 +10,8 @@ released as packages.
 - Totals name grants, investments and client payments. The CSV of balances has three more columns at the end, and there is a report of funding sources.
 - Fixed: after a payment the coins stayed in the balance of the sender until the next refresh. The balance and the history now change at once.
 - Changed: a payment to the address of a DAO proposal counts as DAO funding also when the purpose of the address says something else.
+- **Support Patternity** in Settings → About: a voluntary donation, paid as any other payment. The address is read from Dash Platform and verified. No recipient is configured yet, so nothing can be sent.
+- Settings → Details is called About.
 - Everything specific to Dash Core is behind one interface, so that other blockchains can be added. Dash is still the only one.
 - **Contacts:** recipients with names, encrypted with a key that no link has. A warning for an address that only looks like a known one.
 - The value in US dollars next to the balances, from CoinGecko. It can be turned off.

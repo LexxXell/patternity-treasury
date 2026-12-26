@@ -5,12 +5,14 @@
 //   prepare   a new wallet with an identity and one published project, paid by the funded wallet, runs once
 //   links     creates, opens, updates, recovers and closes links, and measures the price of every write
 //   records   a contact and funding sources: published, restored from the phrase, seen or not seen by a link
+//   donate    0.001 DASH from the funded wallet to the new one, through the donation of the application
 // The new wallet is written to <work dir>/share.mnemonic, the links that stay open to <work dir>/links.json.
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { formatCredits, formatDash, parseDash } from '../src/shared/money'
 import { CoreController } from '../src/main/controllers/CoreController'
+import { DonationController } from '../src/main/controllers/DonationController'
 import { MetadataController } from '../src/main/controllers/MetadataController'
 import { PlatformController } from '../src/main/controllers/PlatformController'
 import { ShareController } from '../src/main/controllers/ShareController'
@@ -284,8 +286,42 @@ async function records (): Promise<void> {
   await rm(join(dir, profile), { recursive: true })
 }
 
+/** The funded wallet donates 0.001 DASH to the new one, whose treasury is public */
+async function donate (): Promise<void> {
+  const owner = await openProfile('owner', walletFile)
+  await owner.platform.unlock(PASSWORD)
+
+  if (!view(owner).addresses.some(({ projectId, purpose, archived }) => projectId == null && purpose === 'Donations' && !archived)) {
+    await owner.metadata.createAddress({ projectId: null, purpose: 'Donations', label: 'Donations of the check', description: '' })
+  }
+
+  if (view(owner).sharing.public?.state !== 'active') {
+    await owner.share.setPublic({ enabled: true, password: PASSWORD, confirmation: view(owner).treasury.name })
+  }
+
+  await owner.platform.synchronize()
+  const payer = await openProfile('payer', mnemonicFile)
+  const donations = new DonationController(payer.context, payer.core)
+  check('no recipient is built in', await refusal(donations.recipients()).then(text => text.includes('not available')))
+  payer.context.donations.testnet = { identityId: owner.workspace.identity?.id ?? '', treasuryId: owner.workspace.treasuryId, projectId: null }
+  const [recipient] = await donations.recipients()
+  const expected = view(owner).addresses.filter(({ projectId, purpose, archived }) => projectId == null && purpose === 'Donations' && !archived).map(({ address }) => address)
+  check('the address is read from Platform', expected.includes(recipient.address), recipient)
+  check('another address is refused', (await refusal(donations.prepare({ projectId: null, address: view(owner).addresses[0].address === recipient.address ? 'x' : view(owner).addresses[0].address, amount: 100_000n }))).includes('changed'))
+  const preview = await donations.prepare({ projectId: null, address: recipient.address, amount: 100_000n })
+  check('the network accepts the donation', await payer.core.confirmSend(preview.id, PASSWORD) === 'sent')
+  const [entry] = view(payer).transactions
+  check('the history shows a donation', entry.direction === 'outgoing' && entry.category === 'Donation' && entry.amount === 100_000n, entry)
+  await waitFor('The donation', async () => {
+    await owner.core.refresh()
+
+    return view(owner).transactions.some(({ txid }) => txid === entry.txid)
+  })
+  check('the recipient has it', true)
+}
+
 await mkdir(dir, { recursive: true })
-const phases: Record<string, () => Promise<void>> = { contract, prepare, links, records }
+const phases: Record<string, () => Promise<void>> = { contract, prepare, links, records, donate }
 
 phases[phase]().then(() => process.exit(), error => {
   console.error('FAIL:', error)

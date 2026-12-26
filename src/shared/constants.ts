@@ -41,7 +41,7 @@ export const SHARE_CONTRACT_REGISTRY: Record<Network, string | null> = {
 }
 
 /**
- * The treasury of Patternity that receives voluntary donations.
+ * The treasury of Patternity that receives voluntary donations, see docs/DONATIONS.md.
  * Without it the application says that donations are not available.
  */
 export const DONATION_REGISTRY: Record<Network, DonationConfig | null> = {

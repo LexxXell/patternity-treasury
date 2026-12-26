@@ -16,7 +16,7 @@ One recovery phrase restores the wallet and its published projects, funding sour
 Dash is the only supported blockchain today.
 <!-- /site-description -->
 
-There is no server, no account and no telemetry.
+It is free: no subscriptions and no service fees. There is no server, no account and no telemetry.
 
 [Download](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.4.1) ·
 [User guide](docs/USER-GUIDE.md) ·
@@ -118,6 +118,8 @@ Start with testnet: its coins have no value.
 | [Security](docs/SECURITY.md) | Protection, self-review, limits, how to report a vulnerability |
 | [Sharing](docs/SHARING.md) | Links that open the treasury for reading |
 | [Architecture](docs/ARCHITECTURE.md) | Layers, blockchains, derivation, Data Contract, synchronization, fees |
+| [Donations](docs/DONATIONS.md) | How the recipient of voluntary donations is verified |
+| [Release readiness](docs/RELEASE-READINESS.md) | Feature freeze, blockers, known limitations |
 | [Development](docs/DEVELOPMENT.md) | Build, checks, releases, conventions |
 | [Third-party code](docs/THIRD_PARTY.md) | Components and licenses |
 | [Changelog](CHANGELOG.md) | Changes by version |
