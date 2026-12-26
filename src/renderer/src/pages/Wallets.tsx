@@ -34,7 +34,7 @@ function Wallet (props: { wallet: WalletView, onProject: (id: string | null) => 
     <Card className='flush' title={`${asset.name} wallet`} actions={<span className='muted'>{view.network === 'mainnet' ? 'Mainnet' : 'Testnet'} · {plural(accounts.length, 'account')}</span>}>
       <div><div className='amount'><Money value={balance} /><small>{asset.symbol}</small></div><Worth value={balance} /></div>
       <Availability />
-      <table className='addresses'>
+      <table className='addresses accounts'>
         <thead><tr><th>Account</th><th className='place'>Derivation path</th><th className='right'>Balance, {asset.symbol}</th></tr></thead>
         <tbody>
           {accounts.map(account => (

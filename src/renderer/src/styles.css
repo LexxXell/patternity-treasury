@@ -54,7 +54,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 9px 22px; } .facts > div { display: contents; } .facts dt { color: var(--muted); }
 summary { width: fit-content; cursor: pointer; color: var(--soft); font-weight: 500; } summary:hover { color: var(--text); } details[open] > summary { margin-bottom: 12px; }
-.money { font-variant-numeric: tabular-nums; white-space: nowrap; } .money .fraction { color: var(--muted); } .money .zeros { color: var(--faint); opacity: .55; } .money.nothing { color: var(--faint); } .money.incoming { color: var(--good); } .money.incoming .fraction { color: inherit; opacity: .75; } .money.internal { color: var(--soft); }
+.money { font-variant-numeric: tabular-nums; white-space: nowrap; } .money .fraction { color: var(--muted); } .money .zeros { color: var(--faint); opacity: .55; } .money.nothing { color: var(--muted); } .money.incoming { color: var(--good); } .money.incoming .fraction { color: inherit; opacity: .75; } .money.internal { color: var(--soft); }
 .badge { display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 8px; border-radius: 6px; background: rgba(165, 173, 255, .12); color: var(--soft); font-size: 12px; font-weight: 500; white-space: nowrap; } .badge.good { background: rgba(95, 214, 162, .13); color: var(--good); } .badge.warn { background: rgba(245, 194, 107, .14); color: var(--warn); } .badge.bad { background: rgba(255, 138, 154, .14); color: var(--bad); } .badge.info { background: rgba(79, 209, 224, .13); color: var(--teal); }
 .notice { display: flex; gap: 10px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; background: rgba(165, 173, 255, .05); color: var(--soft); overflow-wrap: anywhere; } .notice > div { min-width: 0; } .notice .icon { margin-top: 2px; } .notice.warn { border-color: rgba(245, 194, 107, .28); background: rgba(245, 194, 107, .07); } .notice.warn .icon { color: var(--warn); } .notice.bad { border-color: rgba(255, 138, 154, .32); background: rgba(255, 138, 154, .08); } .notice.bad .icon { color: var(--bad); } .notice.good { border-color: rgba(95, 214, 162, .28); background: rgba(95, 214, 162, .07); } .notice.good .icon { color: var(--good); }
 .glyph { flex: none; display: block; clip-path: polygon(22% 0, 100% 0, 100% 78%, 78% 100%, 0 100%, 0 22%); }
@@ -93,6 +93,15 @@ summary { width: fit-content; cursor: pointer; color: var(--soft); font-weight: 
 .availability { display: flex; flex-wrap: wrap; gap: 6px 24px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: rgba(12, 10, 36, .44); color: var(--soft); }
 .availability strong { margin-left: 4px; color: var(--text); }
 .availability span:last-child strong { color: var(--warn); }
+
+/* Keep the amount intact when the account name needs more than one line. */
+.accounts td:first-child { overflow-wrap: anywhere; }
+.accounts td .row > span:last-child { min-width: 0; }
+.accounts .place { white-space: nowrap; }
+.amount .money:not(.incoming) .fraction { color: var(--soft); }
+@media (max-width: 900px) {
+  .hero-top:has(.amount [data-long]) { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
 
 /* Lists */
 .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .toolbar .with-icon { flex: 1 1 150px; } .toolbar select { flex: 0 1 130px; width: 130px; } .toolbar select.wide { flex-basis: 200px; width: 200px; } .toolbar input[type=date] { width: 148px; }

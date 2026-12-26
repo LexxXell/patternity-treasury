@@ -24,13 +24,15 @@ export function Money (props: { value: bigint, sign?: boolean, pad?: boolean, cl
   const { value } = props
   const { asset } = useTreasury()
   const { whole, fraction, zeros } = splitDash(value)
+  // In large balances the whole digits take nearly twice the space of the fraction.
+  const long = whole.length * 2 + fraction.length >= 18
 
   if (value === 0n) {
     return <span className={`money nothing ${props.className ?? ''}`}>0</span>
   }
 
   return (
-    <span className={`money ${props.className ?? ''}`} title={`${formatUnits(value, asset.decimals)} ${asset.symbol}`}>
+    <span className={`money ${props.className ?? ''}`} data-long={long || undefined} title={`${formatUnits(value, asset.decimals)} ${asset.symbol}`}>
       {value < 0n ? '−' : props.sign === true ? '+' : ''}{whole}<span className='fraction'>.{fraction}</span>{props.pad === true && zeros !== '' && <span className='zeros' aria-hidden='true'>{zeros}</span>}
     </span>
   )

@@ -16,3 +16,14 @@ html, body { overflow: hidden; overscroll-behavior: none; } .phone-only { displa
   dialog { max-height: 100dvh; } dialog.drawer { width: 100%; max-width: 100%; border: 0; } .sides .chunks { font-size: 12px; } .side-row { padding: 8px 4px 8px 10px; } .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); }
   .welcome { padding: 24px 14px; }
 }
+
+@media (max-width: 440px) {
+  .amount:has([data-long]) { font-size: min(34px, 7vw); }
+  .stats:has([data-long]) { display: flex; flex-wrap: wrap; }
+  .accounts:has([data-long]) tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); padding: 10px 0; }
+  .accounts:has([data-long]) thead tr { display: flex; justify-content: space-between; }
+  .accounts:has([data-long]) td { height: auto; padding: 0; border: 0; }
+  .accounts:has([data-long]) td.right { padding-top: 4px; }
+  .entry:has([data-long]) { grid-template-columns: 32px minmax(0, 1fr); row-gap: 2px; }
+  .entry:has([data-long]) > span:last-child { grid-column: 2; }
+}
