@@ -1,6 +1,6 @@
 # Release readiness
 
-State of 2026-12-27, for the version after v0.4.1.
+State of 2026-12-27, for v0.5.0.
 
 ## Feature freeze
 
@@ -27,18 +27,13 @@ other features wait for the next cycle.
 
 ## Compatibility
 
-| Case | Result |
-| --- | --- |
-| Local files of earlier versions | open, checked with a profile made before the change |
-| Recovery from the phrase | derivation paths and encryption keys are pinned by tests, repeated on testnet |
-| Proposals of earlier versions | shown as Dash DAO sources, not published again |
-| v0.4.1 with records of this version | reads them. Shows every source as a proposal, loses its type when it edits one, reports contacts as documents that could not be read |
-| Links made earlier | open in the new viewer |
+v0.5.0 is the first version meant for general use on testnet. It does not support local files, backups,
+records and links of earlier builds, also where they still open. Create a new treasury and move the funds to it: the recovery phrase of the old one still gives access to them.
+From this version on the derivation paths and the encryption keys are pinned by tests.
 
 ## Known limitations
 
 - Balances are of one asset. Several need prices and a migration of the local file.
-- Proposals of earlier versions that share an address show no amounts until one gets its own.
 - A payment dropped by the network comes back to the balance after 15 minutes, its coins stay reserved until it is resent or discarded.
 - Two unconfirmed transactions with the same coins: one is counted until a block decides, with a warning.
 - No linter is set up. The checks are strict TypeScript, without unused code, and the tests.

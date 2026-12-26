@@ -1,6 +1,6 @@
 # Security
 
-This document applies to v0.4.1 and to the unreleased changes after it. There was no independent audit.
+This document applies to v0.5.0. There was no independent audit.
 
 ## Report a vulnerability
 

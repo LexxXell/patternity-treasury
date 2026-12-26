@@ -1,7 +1,7 @@
 # User guide
 
-This document describes Patternity Treasury for the people who use it. Funding sources,
-wallets, contacts, the value in dollars and sharing are newer than v0.4.1.
+This document describes Patternity Treasury for the people who use it. It applies to
+v0.5.0.
 
 - [Install](#install)
 - [Terms](#terms)
@@ -20,7 +20,7 @@ wallets, contacts, the value in dollars and sharing are newer than v0.4.1.
 ## Install
 
 Download the file for your system from
-[release v0.4.1](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.4.1)
+[release v0.5.0](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.5.0)
 and compare its SHA-256 with the line in `SHA256SUMS`.
 
 **Windows.** `Get-FileHash <file>` in PowerShell prints the hash. The installer has no
@@ -33,11 +33,11 @@ Privacy & Security → Open Anyway**.
 **Linux.** `sha256sum <file>` prints the hash.
 
 ```bash
-chmod +x patternity-treasury-0.4.1-x86_64.AppImage
-./patternity-treasury-0.4.1-x86_64.AppImage
+chmod +x patternity-treasury-0.5.0-x86_64.AppImage
+./patternity-treasury-0.5.0-x86_64.AppImage
 ```
 
-or `sudo apt install ./patternity-treasury-0.4.1-amd64.deb`.
+or `sudo apt install ./patternity-treasury-0.5.0-amd64.deb`.
 
 ---
 
@@ -142,14 +142,13 @@ A funding source tells where the money of a project comes from. A project can ha
 Press **New source**. It gets a new receiving address of its own, or choose one that no other
 source uses. Everything that arrives there counts as this funding, on the page, in the totals
 and in the reports. Copy the address from the details of the source. Two sources can not have
-the same address. If proposals of an earlier version share one, their amounts are not shown
-until you edit one of them and choose a new address. A category chosen in the
+the same address. If changes of two computers
+still gave one address to two sources, their amounts are not shown until you choose a new
+address for one of them. A category chosen in the
 details of a transaction goes before the type of the source.
 
-Proposals of earlier versions are here with the type Dash DAO Proposal. Nothing has to be done.
-Install the new version on every computer of the organization: an old one shows every
-source as a proposal, a source edited there loses its type, and contacts are reported as
-documents that could not be read.
+Install the same version on every computer of the organization. Builds before v0.5.0 are not
+compatible with it.
 
 ---
 
@@ -187,7 +186,7 @@ time of changes are public.
 If two installations changed the same record, the application shows both versions and
 you choose one.
 
-On mainnet no Data Contract is registered in v0.4.1. Use
+On mainnet no Data Contract is registered in v0.5.0. Use
 **Settings → Backups → Metadata backup** there.
 
 ---

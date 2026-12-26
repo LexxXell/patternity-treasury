@@ -82,7 +82,7 @@ as in the versioning rules of [Patternity](https://github.com/Patternity/meta).
 4. Push the tag `v<version>`.
 
 `.github/workflows/release.yml` tests and builds the packages on Windows, Linux and both
-macOS processors, starts the packaged application on Windows and macOS, and publishes the
+macOS processors, starts the packaged application on every system, and publishes the
 files with `SHA256SUMS`.
 
 ---

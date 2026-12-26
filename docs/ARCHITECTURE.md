@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the version after v0.4.1, see `Unreleased` in the changelog.
+This document describes v0.5.0.
 
 ![The window, the main process, the keys and the network](images/architecture.svg)
 
@@ -65,19 +65,17 @@ one needs, besides its adapter:
 ## Funding sources
 
 A funding source belongs to a project or to the reserve and has one of the types in
-`src/shared/funding.ts`. It is stored as a record of the kind `proposal`, the name used by
-versions up to v0.4.1, with one optional field more: `type`.
+`src/shared/funding.ts`. It is stored as a record of the kind `proposal`, the first
+name of this kind, with the field `type`.
 
-- A record without `type` is a Dash DAO proposal. Nothing is rewritten or published again.
+- A record without `type` is a Dash DAO proposal.
 - `proposalHash` stays in every record. The window shows it only for the type `dao`.
-- An older version reads all records and shows every source as a proposal. If it changes one,
-  the type is lost and the source is a DAO proposal again.
 - A type that this version does not know is shown as Other.
 
 The kind of an incoming payment is, in this order: the category chosen by the user, the
 type of the source at the receiving address, the purpose of this address, Other. Every source
-has an address of its own: a new one is created with it, a taken one is refused. Records of
-earlier versions and changes merged from two installations can still share an address. Then the
+has an address of its own: a new one is created with it, a taken one is refused. Changes
+merged from two installations can still share an address. Then the
 payments can not be told apart, sources of different types give Other, and no amounts are shown.
 
 An internal source counts transfers from other accounts of the treasury. They are never a part
@@ -125,7 +123,7 @@ Any organization can use the same contract, the owner of a document is its ident
 Payload: `version (1) | key generation (1) | nonce (12) | tag (16) | ciphertext`,
 AES-256-GCM, padded to 64 bytes. Version 1 opens with the metadata key, which every link has.
 Version 2 holds contacts and opens with the key `contact-encryption`, which no link has.
-v0.4.1 reports a contact as a document that could not be read and works on with the rest. The authenticated context is the network,
+The authenticated context is the network,
 contract, owner, treasury, document type and record id, so a payload can not be
 moved to another place.
 

@@ -3,9 +3,11 @@
 All versions are previews without an independent audit. Versions without a link were not
 released as packages.
 
-## Unreleased
+## v0.5.0 — 2026-12-27
 
-- **Funding sources** replace DAO proposals: Dash DAO Proposal, External Grant, Donations, Investments, Client Payments, Internal Funding, Other. A project can have several, each has an address of its own and shows what it received. Existing proposals keep their hashes, links and addresses, nothing is published again.
+- **Not compatible with earlier builds.** Local files, backups, records and links made before this version are not supported, also where they still open. Create a new treasury and move the funds to it: the recovery phrase of the old one still gives access to them.
+
+- **Funding sources** replace DAO proposals: Dash DAO Proposal, External Grant, Donations, Investments, Client Payments, Internal Funding, Other. A project can have several, each has an address of its own and shows what it received.
 - **New navigation:** Overview, Projects, Wallets, Transactions, Funding Sources, Reports, Settings. Addresses and contacts are under Wallets, Dash Platform is under Settings. The viewer has the same pages without Settings.
 - Totals name grants, investments and client payments. The CSV of balances has three more columns at the end, and there is a report of funding sources.
 - Fixed: after a payment the coins stayed in the balance of the sender until the next refresh. The balance and the history now change at once.
