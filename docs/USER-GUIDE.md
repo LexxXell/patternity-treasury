@@ -1,12 +1,14 @@
 # User guide
 
-This document describes Patternity Treasury v0.4.1 for the people who use it.
+This document describes Patternity Treasury for the people who use it. Funding sources,
+wallets, contacts, the value in dollars and sharing are newer than v0.4.1.
 
 - [Install](#install)
 - [Terms](#terms)
 - [Create a treasury](#create-a-treasury)
 - [Projects and addresses](#projects-and-addresses)
 - [Receive and send](#receive-and-send)
+- [Funding sources](#funding-sources)
 - [Transactions and reports](#transactions-and-reports)
 - [Publish records](#publish-records)
 - [Names](#names)
@@ -46,7 +48,8 @@ or `sudo apt install ./patternity-treasury-0.4.1-amd64.deb`.
 | Recovery phrase | 12 or 24 words. Whoever knows them owns the funds |
 | Master password | Protects the files on this computer. It can not be recovered, but the phrase restores everything the phrase covers |
 | Treasury reserve | Funds that belong to no project |
-| Record | A project, address label, proposal or note |
+| Funding source | Where money of a project comes from: a proposal, a grant, a client |
+| Record | A project, address label, funding source, contact or note |
 | Identity | Owner of the published records on Dash Platform |
 | Credits | Balance of an identity. Pays for publishing |
 
@@ -84,8 +87,12 @@ goes back to the address that paid, or to the one that paid most. This is less p
 so it is off by default and asks for the master password. The setting is published with
 the project and comes back after a recovery.
 
-An address has a label and a purpose, for example **Donations**. An archived address
-stays valid and is still watched.
+**Wallets** shows the accounts with their balances, all addresses, and your contacts. An
+address has a label and a purpose, for example **Donations**. An archived address stays valid
+and is still watched.
+
+Next to the balance is its value in US dollars, at the price of CoinGecko. On testnet it only
+shows how it would look, the coins have no value. **Settings → Security** turns it off.
 
 ---
 
@@ -97,7 +104,11 @@ stays valid and is still watched.
 then **Review**. To move coins inside the treasury, open the list at the right end of the
 recipient field and pick a project or the reserve: its address is filled in, and created
 first when there is none. With several addresses you can choose another one below.
-Addresses for DAO proposals are not offered by default.
+Addresses of funding sources are not offered by default.
+
+**Contacts.** Save a frequent recipient under **Wallets → Contacts**, or from the details of a
+payment. The recipient field finds contacts by name. Contacts come back with the recovery phrase and are
+not visible to the holders of a link. If an address only looks like one you know, a warning appears.
 
 ![Check of a payment](images/payment.png)
 
@@ -112,6 +123,34 @@ reversed.
 
 ---
 
+## Funding sources
+
+![Details of a funding source](images/funding.png)
+
+A funding source tells where the money of a project comes from. A project can have several.
+
+| Type | Use it for |
+| --- | --- |
+| Dash DAO Proposal | A proposal of the Dash network, with its hash and its page on Dash Central |
+| External Grant | A foundation, a program |
+| Donations | A campaign, a donation page |
+| Investments | An investor |
+| Client Payments | A client, a shop |
+| Internal Funding | Money that other projects or the reserve move here |
+| Other | Everything else |
+
+Press **New source** and give it a receiving address of its own. Everything that arrives there
+counts as this funding, on the page, in the totals and in the reports. When several sources
+share an address, their amounts can not be told apart and are not shown. A category chosen in the
+details of a transaction goes before the type of the source.
+
+Proposals of earlier versions are here with the type Dash DAO Proposal. Nothing has to be done.
+Install the new version on every computer of the organization: an old one shows every
+source as a proposal, a source edited there loses its type, and contacts are reported as
+documents that could not be read.
+
+---
+
 ## Transactions and reports
 
 ![Details of a transaction](images/transaction.png)
@@ -120,8 +159,9 @@ The details show the other side of the payment, the fee and the state. Add a cat
 and a note there. A payment from an exchange or a service shows its address, not the
 person who paid.
 
-**Export** saves a CSV file of projects, addresses, balances, transactions, incoming
-payments, DAO proposals or expenses. The files are not encrypted.
+**Reports** saves CSV files: balances, transactions, incoming payments, expenses, funding
+sources, Dash DAO payments, projects and addresses, for the whole organization or one
+project. **Export** in the list of transactions saves what the filters show. The files are not encrypted.
 
 **Dust.** Coins below 0.0001 DASH from strangers are kept out of the balance and are
 never spent. Change the limit in **Settings → Security**; 0 turns the filter off.
@@ -130,12 +170,12 @@ never spent. Change the limit in **Settings → Security**; 0 turns the filter o
 
 ## Publish records
 
-![Platform page](images/platform.png)
+![Dash Platform in the settings](images/platform.png)
 
 Records exist only on this computer until they are published. The lower left corner
 shows their state.
 
-1. On the **Platform** page create an identity. This converts DASH to credits.
+1. In **Settings → Dash Platform** create an identity. This converts DASH to credits.
 2. Press **Publish**. The window shows the approximate price.
 
 After that the recovery phrase alone brings the records back. The content is encrypted
@@ -168,7 +208,7 @@ A trial, only on testnet. **Settings → Sharing** makes links that open the tre
 - **Public treasury:** one short link for everyone. It publishes the keys that read the treasury, and that can not be taken back. The application asks for the name of the treasury and the master password.
 - **Self-contained link:** long, needs no document on Platform, can not be closed.
 
-New projects appear in all links after the records are published. After a recovery from the phrase the links are in the list again.
+The reader sees everything except your contacts and settings. New projects appear in all links after the records are published. After a recovery from the phrase the links are in the list again.
 
 **Closing** stops a link, but whoever opened it before may have kept a copy of the keys and can go on reading. See [Security](SECURITY.md#sharing-links).
 

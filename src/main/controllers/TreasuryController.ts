@@ -68,7 +68,7 @@ export class TreasuryController {
     }
 
     const seed = this.context.keys.mnemonicToSeed(mnemonic, input.passphrase)
-    const fingerprint = this.context.keys.fingerprint(seed, input.network)
+    const fingerprint = this.context.dash.keys.fingerprint(seed, input.network)
     seed.fill(0)
 
     if (descriptor != null && descriptor.walletFingerprint !== fingerprint) {
@@ -335,12 +335,12 @@ export class TreasuryController {
   }
 
   private async install (secrets: VaultSecrets, network: Network, password: string, createdHere: boolean): Promise<Session> {
-    const { keys, ndk, cipher, vault: vaults, store, contractRegistry } = this.context
+    const { keys, dash, ndk, cipher, vault: vaults, store, contractRegistry } = this.context
     vaults.assertPassword(password)
     const seed = keys.mnemonicToSeed(secrets.mnemonic, secrets.passphrase)
 
     try {
-      const fingerprint = keys.fingerprint(seed, network)
+      const fingerprint = dash.keys.fingerprint(seed, network)
       const id = `${network}-${fingerprint}`
 
       if (store.exists(id)) {
@@ -355,7 +355,7 @@ export class TreasuryController {
         metadataKey: Buffer.from(ndk.deriveKey(seed, 'metadata-encryption', network)).toString('hex'),
         indexKey,
         contactKey: Buffer.from(ndk.deriveKey(seed, 'contact-encryption', network)).toString('hex'),
-        xpubs: Array.from({ length: XPUB_POOL }, (_, account) => keys.accountXpub(seed, network, account)),
+        xpubs: Array.from({ length: XPUB_POOL }, (_, account) => dash.keys.accountXpub(seed, network, account)),
         treasuryId: cipher.recordId(Buffer.from(indexKey, 'hex'), 'treasury:0'),
         createdHere,
         recovery: createdHere ? { complete: true, message: null } : { complete: false, message: 'Looking for the treasury on Platform was not finished' },

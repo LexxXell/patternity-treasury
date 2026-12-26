@@ -6,6 +6,7 @@ import { AddressModal } from './pages/Addresses'
 /** The money goes to a project first, the address follows from it */
 export function ReceiveModal (props: { projectId: string | null, onClose: () => void }) {
   const view = useTreasury()
+  const { symbol } = view.asset
   const [projectId, setProjectId] = useState(props.projectId)
   const [addressId, setAddressId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
@@ -17,7 +18,7 @@ export function ReceiveModal (props: { projectId: string | null, onClose: () => 
   }
 
   return (
-    <Modal title='Receive DASH' onClose={props.onClose}>
+    <Modal title={`Receive ${symbol}`} onClose={props.onClose}>
       <ProjectSelect label='Receive to' value={projectId} onChange={value => { setProjectId(value); setAddressId(null) }} />
       {address == null
         ? <Empty title='No address yet' action={<button type='button' className='primary' onClick={() => setCreating(true)}>Create address</button>}>Coins sent to an address of this project stay apart from the others.</Empty>
@@ -29,7 +30,7 @@ export function ReceiveModal (props: { projectId: string | null, onClose: () => 
               <AddressChunks value={address.address} />
               <div className='row'><Copy value={address.address} label='Copy address' className='primary' /><button type='button' onClick={() => setCreating(true)}>New address</button></div>
             </div>
-            {view.network === 'testnet' && <Notice tone='info'>A testnet address. Real DASH sent here would be lost.</Notice>}
+            {view.network === 'testnet' && <Notice tone='info'>A testnet address. Real {symbol} sent here would be lost.</Notice>}
           </>
           )}
     </Modal>

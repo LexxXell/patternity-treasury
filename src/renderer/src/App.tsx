@@ -7,20 +7,18 @@ import { Onboarding } from './Onboarding'
 import { ReceiveModal } from './ReceiveModal'
 import { RecoveryPanel } from './RecoveryPanel'
 import { SendModal } from './SendModal'
-import { Addresses } from './pages/Addresses'
-import { Contacts } from './pages/Contacts'
+import { Funding } from './pages/Funding'
 import { Overview } from './pages/Overview'
-import { Platform } from './pages/Platform'
 import { ProjectPage } from './pages/ProjectPage'
 import { ProjectModal, Projects } from './pages/Projects'
-import { Settings } from './pages/Settings'
+import { Reports } from './pages/Reports'
+import { Settings, type SettingsTab } from './pages/Settings'
 import { Transactions } from './pages/Transactions'
+import { Wallets } from './pages/Wallets'
 
 const REFRESH_MS = 120_000
-const PAGES: Array<[Page, IconName]> = [['Overview', 'overview'], ['Projects', 'projects'], ['Transactions', 'transactions'], ['Addresses', 'addresses'], ['Contacts', 'contact'], ['Platform', 'platform'], ['Settings', 'settings']]
-/** Nothing to show or to do there for the holder of a link */
-const OWNER_PAGES: Page[] = ['Contacts', 'Platform', 'Settings']
-export type Page = 'Overview' | 'Projects' | 'Transactions' | 'Addresses' | 'Contacts' | 'Platform' | 'Settings'
+const PAGES: Array<[Page, IconName]> = [['Overview', 'overview'], ['Projects', 'projects'], ['Wallets', 'wallets'], ['Transactions', 'transactions'], ['Funding Sources', 'funding'], ['Reports', 'reports'], ['Settings', 'settings']]
+export type Page = 'Overview' | 'Projects' | 'Wallets' | 'Transactions' | 'Funding Sources' | 'Reports' | 'Settings'
 /** A project, null for the reserve, undefined when no project is open */
 type ProjectId = string | null | undefined
 
@@ -28,6 +26,7 @@ export function App () {
   const [state, setState] = useState<AppState | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [page, setPage] = useState<Page>('Overview')
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('organization')
   const [projectId, setProjectId] = useState<ProjectId>(undefined)
   const [dialog, setDialog] = useState<'send' | 'receive' | 'project' | null>(null)
   const [recipient, setRecipient] = useState('')
@@ -116,6 +115,10 @@ export function App () {
     setPage(next)
     setProjectId(project)
   }
+  const openPlatform = (): void => {
+    setSettingsTab('platform')
+    go('Settings')
+  }
   const failed = refresh.error ?? view.core.lastError
 
   return (
@@ -124,8 +127,8 @@ export function App () {
         <nav className='side' aria-label='Main'>
           <div className='brand'><span className='mark' /><span className='grow'><strong className='ellipsis' title={view.treasury.name}>{view.treasury.name}</strong><span className={`net ${view.network}`}>{view.network === 'mainnet' ? 'Mainnet' : 'Testnet, no real money'}</span></span></div>
           <div className='menu'>
-            {PAGES.filter(([item]) => !view.readOnly || !OWNER_PAGES.includes(item)).map(([item, icon]) => (
-              <button key={item} className={item === page && projectId === undefined ? 'active' : ''} aria-current={item === page && projectId === undefined ? 'page' : undefined} onClick={() => go(item)}><Icon name={icon} />{item}</button>
+            {PAGES.filter(([item]) => !view.readOnly || item !== 'Settings').map(([item, icon]) => (
+              <button key={item} aria-label={item} className={item === page && projectId === undefined ? 'active' : ''} aria-current={item === page && projectId === undefined ? 'page' : undefined} onClick={() => go(item)}><Icon name={icon} />{item === 'Funding Sources' ? <span>Funding<span className='wide'> Sources</span></span> : item}</button>
             ))}
           </div>
           <div className='side-scroll'>
@@ -139,7 +142,7 @@ export function App () {
             </div>
           </div>
           <div className='side-foot'>
-            {view.readOnly ? <div className='sync'><span className='state good' /><span><span>View only</span><small>Published records</small></span></div> : <SyncStatus onOpen={() => go('Platform')} />}
+            {view.readOnly ? <div className='sync'><span className='state good' /><span><span>View only</span><small>Published records</small></span></div> : <SyncStatus onOpen={openPlatform} />}
             {(view.platformUnlocked || view.pin.ready) && <div className='menu'><button onClick={() => { void call('treasury.lock', null).then(reload) }}><Icon name='lock' />Lock</button></div>}
             <div className='menu'><button onClick={() => { void call('treasury.close', null).then(reload) }}><Icon name='exit' />Close treasury</button></div>
           </div>
@@ -161,13 +164,13 @@ export function App () {
             {view.core.warning != null && <Notice tone='warn'>{view.core.warning}</Notice>}
             {view.readOnly && view.platform.lastError != null && <Notice tone='warn'>Some records could not be read, so names may be missing: {view.platform.lastError}</Notice>}
             {!view.recovery.complete && <RecoveryPanel searching={searching} />}
-            {page === 'Overview' && <Overview onPage={go} onProject={id => go('Projects', id)} onReceive={() => setDialog('receive')} onNewProject={() => setDialog('project')} />}
+            {page === 'Overview' && <Overview onPage={go} onPlatform={openPlatform} onProject={id => go('Projects', id)} onReceive={() => setDialog('receive')} onNewProject={() => setDialog('project')} />}
             {page === 'Projects' && (projectId === undefined ? <Projects onOpen={id => go('Projects', id)} onCreate={() => setDialog('project')} /> : <ProjectPage key={projectId} id={projectId} />)}
             {page === 'Transactions' && <Transactions />}
-            {page === 'Addresses' && <Addresses />}
-            {page === 'Contacts' && <Contacts canSend={canSend} onSend={address => { setRecipient(address); setDialog('send') }} />}
-            {page === 'Platform' && <Platform />}
-            {page === 'Settings' && <Settings state={state} onChange={reload} />}
+            {page === 'Wallets' && <Wallets canSend={canSend} onSend={address => { setRecipient(address); setDialog('send') }} onProject={id => go('Projects', id)} />}
+            {page === 'Funding Sources' && <Funding />}
+            {page === 'Reports' && <Reports />}
+            {page === 'Settings' && <Settings state={state} tab={settingsTab} onTab={setSettingsTab} onChange={reload} />}
           </div>
         </main>
       </div>

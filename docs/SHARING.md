@@ -18,6 +18,12 @@ Chats show the same preview for every link (`src/viewer/preview.svg`, drawn by
 `scripts/renderPreview.ts`). It can not hold the QR code of the link: the part after `#`
 never reaches the server that a preview is made from.
 
+## What a viewer sees
+
+Overview, Projects, Wallets, Transactions, Funding Sources and Reports, all without
+actions. Settings are not shown. Contacts are encrypted with a key that no link holds: the
+viewer sees that such records exist and skips them.
+
 ## Why no document is ever updated
 
 An access document holds only what never changes: the contract and the id of the treasury
@@ -104,6 +110,7 @@ changes are shown with **Try again**, and are finished by the next publishing to
 ```sh
 npx tsx scripts/e2eShare.ts <funded testnet phrase> <work dir> prepare
 npx tsx scripts/e2eShare.ts <funded testnet phrase> <work dir> links
+npx tsx scripts/e2eShare.ts <funded testnet phrase> <work dir> records
 npx tsx scripts/e2eViewer.ts <screenshots> <work dir>/links.json
 ```
 

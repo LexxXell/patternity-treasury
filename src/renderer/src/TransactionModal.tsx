@@ -7,6 +7,7 @@ import { call, formatTime, knownAddress, projectName, useAction, useTreasury } f
 
 function Side (props: { side: Counterparty, single: boolean, onSave?: (address: string) => void }) {
   const view = useTreasury()
+  const { symbol } = view.asset
   const { address, amount } = props.side
   const known = address != null ? knownAddress(view, address) : null
 
@@ -16,7 +17,7 @@ function Side (props: { side: Counterparty, single: boolean, onSave?: (address: 
         {address != null ? <AddressChunks value={address} /> : 'Dash Platform or data, without an address'}
         {known != null && <div className='fine'><AddressOwner known={known} /></div>}
         {known == null && address != null && props.onSave != null && <button type='button' className='link fine' onClick={() => props.onSave?.(address)}>Save to contacts</button>}
-        {!props.single && amount != null && <div className='muted fine money'>{formatDash(amount)} DASH</div>}
+        {!props.single && amount != null && <div className='muted fine money'>{formatDash(amount)} {symbol}</div>}
       </div>
       {address != null && <Copy value={address} />}
     </div>
@@ -25,6 +26,7 @@ function Side (props: { side: Counterparty, single: boolean, onSave?: (address: 
 
 export function TransactionModal (props: { entry: LedgerEntry, onClose: () => void }) {
   const view = useTreasury()
+  const { symbol } = view.asset
   const action = useAction()
   const { entry } = props
   const [saving, setSaving] = useState<string | null>(null)
@@ -43,7 +45,7 @@ export function TransactionModal (props: { entry: LedgerEntry, onClose: () => vo
 
   return (
     <Modal title={entryTitle(entry)} name='Transaction' kind='drawer' onClose={props.onClose} onSubmit={() => { void save() }} footer={changed ? <><button type='button' className='ghost' onClick={props.onClose}>Discard</button><button className='primary' disabled={action.busy}>Save note</button></> : undefined}>
-      <div className='row'><span className='amount'><Money value={signedAmount(entry)} sign={entry.direction !== 'internal'} className={entry.direction} /><small>DASH</small></span></div>
+      <div className='row'><span className='amount'><Money value={signedAmount(entry)} sign={entry.direction !== 'internal'} className={entry.direction} /><small>{symbol}</small></span></div>
       {entry.counterparties.length > 0 && (
         <section className='stack close'>
           <span className='muted'>{entry.direction === 'incoming' ? 'From' : 'To'}</span>
@@ -55,7 +57,7 @@ export function TransactionModal (props: { entry: LedgerEntry, onClose: () => vo
         <dt>Status</dt><dd className='row tight'><Confirmations entry={entry} />{entry.height != null && <span className='muted fine'>block {entry.height}</span>}</dd>
         <dt>Date</dt><dd>{entry.time != null ? formatTime(entry.time) : 'Not in a block yet'}</dd>
         <dt>Project</dt><dd>{entry.projectIds.map(id => projectName(view, id)).join(', ')}</dd>
-        <dt>Network fee</dt><dd className='money'>{entry.fee != null ? `${formatDash(entry.fee)} DASH` : <span className='muted'>{entry.direction === 'incoming' ? 'Paid by the sender' : 'Not known'}</span>}</dd>
+        <dt>Network fee</dt><dd className='money'>{entry.fee != null ? `${formatDash(entry.fee)} ${symbol}` : <span className='muted'>{entry.direction === 'incoming' ? 'Paid by the sender' : 'Not known'}</span>}</dd>
         <dt>Your addresses</dt><dd>{entry.addresses.map(address => <div key={address} className='mono wrap'>{address}</div>)}</dd>
         <dt>Transaction</dt><dd><span className='mono wrap'>{entry.txid}</span><div className='row' style={{ marginTop: 6 }}><Copy value={entry.txid} label='Copy' /><OpenLink kind='transaction' value={entry.txid}>Open in explorer</OpenLink></div></dd>
       </dl>

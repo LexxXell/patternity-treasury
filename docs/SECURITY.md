@@ -1,6 +1,6 @@
 # Security
 
-This document applies to v0.4.1. There was no independent audit.
+This document applies to v0.4.1 and to the unreleased changes after it. There was no independent audit.
 
 ## Report a vulnerability
 
@@ -18,6 +18,8 @@ recovery phrase.
 - **Removal** deletes the local files of a closed treasury after its code is typed. The disk may keep traces of the encrypted files.
 - **Dust filter**: a coin below 0.0001 DASH (adjustable) that came from a stranger is never chosen for a payment, an identity or a name, and is not in the balance. Otherwise spending it would link addresses and projects on the public chain. Own transfers and change are not affected. The limit is local, so it is the default again after a recovery from the phrase.
 - **Change address**: a new one for every payment. A project can return the change to the address that paid, for a published address that should show its balance. This links its payments, shows the amounts, and leaves coins on an address with a known public key. It is off by default, and needs the master password and not the PIN to turn on. Another installation of the same treasury gets the setting with the records.
+- **Contacts** are encrypted with a key of their own, derived from the recovery phrase. No link and no viewer has it, also in the public mode. The number of contacts and the time of their changes are visible, as for every record.
+- **Similar addresses**: a recipient that begins and ends like an address you know, but is another one, gets a warning. This is how "address poisoning" works. The warning helps only when the real address is a contact, your own or in the history. Compare the whole address in any case.
 - **Lock**: by button, after inactivity, on suspend and on screen lock.
 - **Renderer**: sandbox, context isolation, no Node.js, no network (`connect-src 'none'`), no navigation, windows or permissions. Files are chosen by the main process, the renderer never names a path.
 - **Payments**: inputs are compared with their previous transactions before signing. The signed bytes are saved before the broadcast, and an uncertain result repeats only these bytes.
@@ -69,7 +71,7 @@ Known and accepted:
 
 A trial, available only on testnet. How it works: `docs/SHARING.md`.
 
-- **What a link gives:** reading of the whole treasury, every project, balance, note and address, also new ones. No link and no document holds a recovery phrase or a private key, so nobody can pay with them.
+- **What a link gives:** reading of the whole treasury, every project, balance, funding source, note and address, also new ones. Contacts are not included. No link and no document holds a recovery phrase or a private key, so nobody can pay with them.
 - **Closing is not revoking.** A closed link stops opening. Whoever opened it before may have kept the metadata key and the public keys, and reads also the records published later. The same is true for the public mode.
 - **Private links are secrets.** The part after `#` is not sent to a server. The viewer removes it from the address bar and keeps it only in memory. It stays where it was sent: a chat, the clipboard, a saved picture, the history of a scanner. The history of the browser may keep it too, also on other devices when it is synchronized.
 - **The host of the viewer has to be trusted.** Someone who replaces the page can read every private link opened there. The Content Security Policy allows connections to any https host, because the nodes of Dash Platform are plain addresses that change.
@@ -85,6 +87,7 @@ A trial, available only on testnet. How it works: `docs/SHARING.md`.
 - The number and time of records, their size in steps of 64 bytes, and the identity are public. The identity was funded by a public transaction, so it can be linked to the treasury.
 - A DPNS name is public together with the identity of its project. If the reserve pays for several names, the chain shows that they are related.
 - **Proofs of Platform rest on the public keys of its quorums.** The SDK asks `platform-explorer.pshenmic.dev` for them, and `quorums.<network>.networks.dash.org` when it does not answer. Whoever controls this service and the answering node could forge or hide documents. They can not read or forge encrypted records without the metadata key, and can not sign payments. For a public treasury this key is public.
+- CoinGecko is asked for the price of the coin every few minutes, by the application and by the viewer. The request holds no addresses and no amounts, but CoinGecko sees the IP address. **Settings → Security** turns it off in the application. A wrong price changes only the shown value, never a payment.
 - Dashscan sees the addresses and the IP address, and can hide transactions. It can not make the wallet sign wrong amounts.
 - The master password does not protect against rollback of local files to an older copy.
 - The packages have no publisher certificate. The macOS one has only an ad-hoc signature. Compare the files with `SHA256SUMS`.

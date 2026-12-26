@@ -39,10 +39,10 @@ export function Sharing () {
 
   return (
     <>
-      {!ready && <Notice tone='info'>Publish the records on the Platform page first, the viewer reads them from there.</Notice>}
+      {!ready && <Notice tone='info'>Publish the records under Dash Platform first, the viewer reads them from there.</Notice>}
       {(sharing.lastError ?? loading.error) != null && <Notice tone='bad'>{sharing.lastError ?? loading.error}</Notice>}
       {unfinished && <Notice tone='warn'><div className='spread'><span>Not every change has reached Platform.</span><button className='small' onClick={() => setDialog({ kind: 'retry' })}>Try again</button></div></Notice>}
-      {ready && view.platform.pending.length > 0 && (sharing.links.length > 0 || sharing.public?.state === 'active') && <Notice tone='info'>The viewers do not see your latest changes until you publish them on the Platform page.</Notice>}
+      {ready && view.platform.pending.length > 0 && (sharing.links.length > 0 || sharing.public?.state === 'active') && <Notice tone='info'>The viewers do not see your latest changes until you publish them under Settings, Dash Platform.</Notice>}
 
       <Card title='Private links' className='flush' actions={<button disabled={!ready} onClick={() => setDialog({ kind: 'create' })}>New link…</button>}>
         <p className='soft'>Opens the whole treasury in a browser for everyone who has the link: balances, projects, history and notes, without the possibility to pay. New projects appear by themselves.</p>
@@ -144,7 +144,7 @@ function PublicModal (props: { onClose: () => void }) {
     <FormModal danger title='Make the treasury public' submit='Make public' busy='Publishing…' disabled={password === '' || confirmation.trim() !== view.treasury.name} onClose={props.onClose}
       onSubmit={async () => { await call('share.setPublic', { enabled: true, password, confirmation }) }}>
       <ul className='plain'>
-        <li><strong>Everyone sees everything:</strong> all projects, addresses, balances, payments, proposals, notes and categories, past and future.</li>
+        <li><strong>Everyone sees everything:</strong> all projects, addresses, balances, payments, funding sources, notes and categories, past and future. Only your contacts stay private.</li>
         <li><strong>It can not be taken back.</strong> Turning it off closes the link, but copies made before still read the treasury, also new records.</li>
         <li><strong>The public keys of the accounts are published,</strong> so anyone can follow all their addresses, also the next ones.</li>
         <li><strong>Nobody can pay with them.</strong> But if the private key of a single address ever leaks, it gives together with them all coins of that project. This application never shows such keys.</li>

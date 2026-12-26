@@ -1,3 +1,6 @@
+import type { Asset } from './assets'
+import type { FundingType } from './funding'
+
 export type Network = 'mainnet' | 'testnet'
 
 /** Branch of a BIP44 account: 0 receives payments, 1 receives change */
@@ -47,11 +50,20 @@ export interface AddressData {
   createdAt: number
 }
 
-export interface ProposalData {
+/**
+ * A funding source. Its records keep the kind `proposal` and all its fields: that is what the
+ * published ones have, and what earlier versions and open viewers can read.
+ */
+export interface FundingSourceData {
   projectId: string | null
+  /** The address that receives the funding */
   addressId: string | null
+  /** Absent in the records of versions that knew only proposals, see fundingType */
+  type?: string
   name: string
+  /** Only of a Dash DAO proposal, otherwise empty */
   proposalHash: string
+  /** Dash Central for a proposal, any page for the others */
   url: string
   description: string
   archived: boolean
@@ -79,7 +91,7 @@ export interface RecordDataMap {
   treasury: TreasuryData
   project: ProjectData
   address: AddressData
-  proposal: ProposalData
+  proposal: FundingSourceData
   txNote: TxNoteData
   contact: ContactData
 }
@@ -168,7 +180,8 @@ export interface LedgerEntry {
   uncertainty: string | null
   /** Tiny coins from a stranger, kept out of balances and payments */
   dust: boolean
-  source: 'dao' | 'donation' | 'other' | null
+  /** Set for incoming payments */
+  source: FundingType | null
   note: string
   category: string
 }
@@ -180,8 +193,7 @@ export interface ScopeTotals {
   confirmed: bigint
   unconfirmed: bigint
   received: bigint
-  receivedDao: bigint
-  receivedDonations: bigint
+  receivedBy: Record<FundingType, bigint>
   sent: bigint
   transfersIn: bigint
   transfersOut: bigint
@@ -239,9 +251,27 @@ export interface ProjectView extends Omit<ProjectData, 'accountKey'> {
   conflict: boolean
 }
 
-export interface ProposalView extends ProposalData {
+export interface FundingSourceView extends FundingSourceData {
   id: string
+  type: FundingType
+  /** What arrived at its address, null without one or when several sources share it */
+  received: bigint | null
   dirty: boolean
+  conflict: boolean
+}
+
+/** The part of a wallet that belongs to one project, or to the reserve */
+export interface AccountView {
+  projectId: string | null
+  path: string
+  balance: bigint
+  addressCount: number
+}
+
+export interface WalletView {
+  asset: Asset
+  balance: bigint
+  accounts: AccountView[]
 }
 
 export interface ContactView extends Omit<ContactData, 'deleted'> {
@@ -291,7 +321,7 @@ export interface Settings {
   hideOnLock: boolean
   /** Coins from strangers below this amount are set aside, in duffs. 0 turns the filter off */
   dustLimit: bigint
-  /** Ask CoinGecko for the price of DASH */
+  /** Ask CoinGecko for the price of the coin */
   showPrice: boolean
 }
 
@@ -341,6 +371,8 @@ export interface SharingView {
 }
 
 export interface TreasuryView {
+  /** The coin all amounts of the view are in */
+  asset: Asset
   network: Network
   fingerprint: string
   treasury: TreasuryData
@@ -357,7 +389,9 @@ export interface TreasuryView {
   reserve: ScopeTotals
   projects: ProjectView[]
   addresses: AddressView[]
-  proposals: ProposalView[]
+  /** One per blockchain */
+  wallets: WalletView[]
+  fundingSources: FundingSourceView[]
   contacts: ContactView[]
   /** Contacts of other installations wait for the key, which needs the password once */
   contactsLocked: boolean

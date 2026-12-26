@@ -1,3 +1,4 @@
+import { CATEGORY_FUNDING, FUNDING_TYPES, type FundingType } from '../../shared/funding'
 import type { Branch, CoreTx, Counterparty, LedgerEntry, ScopeTotals, Utxo } from '../../shared/types'
 
 export interface OwnedAddress {
@@ -6,7 +7,8 @@ export interface OwnedAddress {
   accountIndex: number
   branch: Branch
   index: number
-  purpose: string | null
+  /** What an external payment to the address is, null when nothing tells it */
+  funding: FundingType | null
 }
 
 export type OwnedMap = Map<string, OwnedAddress>
@@ -28,7 +30,7 @@ export const outpoint = ({ txid, vout }: Pick<Utxo, 'txid' | 'vout'>): string =>
 
 const sum = (values: bigint[]): bigint => values.reduce((total, value) => total + value, 0n)
 
-/** Pure accounting over Core transactions, every amount is integer duffs */
+/** Pure accounting over transactions with inputs and outputs, every amount is an integer of the smallest unit */
 export class LedgerService {
   /**
    * Unspent coins below the limit that strangers sent. Spending one together with
@@ -103,7 +105,7 @@ export class LedgerService {
         fee: null,
         uncertainty: null,
         dust: scopeOutputs.every(output => dust.has(outpoint({ txid: tx.txid, vout: output.index }))),
-        source: this.source(scopeOutputs.map(output => owned.get(output.address as string)?.purpose ?? null), annotation)
+        source: this.source(scopeOutputs.map(output => owned.get(output.address as string)?.funding ?? null), annotation)
       }
     }
 
@@ -147,7 +149,7 @@ export class LedgerService {
 
   totals (entries: Array<LedgerEntry & { transferIn: bigint, transferOut: bigint }>, utxos: Utxo[], owned: OwnedMap, scope: Scope, dust: Set<string> = new Set()): ScopeTotals {
     const totals: ScopeTotals = {
-      balance: 0n, dust: 0n, confirmed: 0n, unconfirmed: 0n, received: 0n, receivedDao: 0n, receivedDonations: 0n, sent: 0n, transfersIn: 0n, transfersOut: 0n, fees: 0n
+      balance: 0n, dust: 0n, confirmed: 0n, unconfirmed: 0n, received: 0n, receivedBy: this.nothing(), sent: 0n, transfersIn: 0n, transfersOut: 0n, fees: 0n
     }
 
     for (const utxo of utxos) {
@@ -179,11 +181,7 @@ export class LedgerService {
       if (entry.direction === 'incoming') {
         totals.received += entry.amount
 
-        if (entry.source === 'dao') {
-          totals.receivedDao += entry.amount
-        } else if (entry.source === 'donation') {
-          totals.receivedDonations += entry.amount
-        }
+        totals.receivedBy[entry.source ?? 'other'] += entry.amount
       } else if (entry.direction === 'outgoing') {
         totals.sent += entry.amount
       } else if (entry.direction === 'mixed') {
@@ -241,24 +239,32 @@ export class LedgerService {
     }
   }
 
-  // A category set by the user wins over the purpose of the address
-  private source (purposes: Array<string | null>, annotation?: TxAnnotation): LedgerEntry['source'] {
-    if (annotation?.category === 'DAO funding') {
-      return 'dao'
-    }
+  /**
+   * What an address got from outside, without dust. For internal funding what the other
+   * projects moved there counts instead.
+   */
+  receivedAt (address: string, txs: CoreTx[], owned: OwnedMap, internal: boolean, dust: Set<string>): bigint {
+    const projectId = owned.get(address)?.projectId ?? null
 
-    if (annotation?.category === 'Donation') {
-      return 'donation'
-    }
+    return sum(txs.filter(tx => {
+      const payers = tx.inputs.map(input => input.address != null ? owned.get(input.address) : undefined).filter(own => own != null)
 
+      return internal ? payers.length > 0 && payers.every(own => own.projectId !== projectId) : payers.length === 0
+    }).flatMap(tx => tx.outputs.filter(output => output.address === address && !dust.has(outpoint({ txid: tx.txid, vout: output.index }))).map(({ amount }) => amount)))
+  }
+
+  private nothing (): Record<FundingType, bigint> {
+    return Object.fromEntries(Object.keys(FUNDING_TYPES).map(type => [type, 0n])) as Record<FundingType, bigint>
+  }
+
+  // A category set by the user wins over what the address stands for
+  private source (funding: Array<FundingType | null>, annotation?: TxAnnotation): FundingType {
     if (annotation?.category != null && annotation.category !== '') {
-      return 'other'
+      return CATEGORY_FUNDING.get(annotation.category) ?? 'other'
     }
 
-    if (purposes.every(purpose => purpose === 'DAO Proposal')) {
-      return 'dao'
-    }
+    const [first] = funding
 
-    return purposes.every(purpose => purpose === 'Donations') ? 'donation' : 'other'
+    return first != null && funding.every(type => type === first) ? first : 'other'
   }
 }

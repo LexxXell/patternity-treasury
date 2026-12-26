@@ -40,6 +40,8 @@ Rules for tests:
 
 ```text
 src/main/          keys, files, network, use cases
+src/main/blockchains/  adapter of each blockchain, only Dash today
+src/viewer/        page that opens a treasury for reading
 src/preload/       one typed bridge to the window
 src/renderer/      interface, without network and Node.js
 src/shared/        types, money, Data Contract, constants
@@ -61,7 +63,8 @@ The following is frozen. A change makes published records or funds unreachable:
 - derivation paths and the index of a project;
 - NDK-1 descriptors;
 - the layout and the authenticated context of an encrypted payload;
-- record identifiers.
+- record identifiers;
+- names of record kinds and their fields. A funding source is stored as `proposal`.
 
 `tests/crypto.test.ts` checks them against fixed values. A change of meaning needs a new version next to the old one,
 as in the versioning rules of [Patternity](https://github.com/Patternity/meta).

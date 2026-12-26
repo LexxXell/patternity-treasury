@@ -1,5 +1,6 @@
 import { formatDash } from '../../shared/money'
-import type { AddressView, LedgerEntry, ProjectView, ScopeTotals } from '../../shared/types'
+import { FUNDING_TYPES } from '../../shared/funding'
+import type { AddressView, FundingSourceView, LedgerEntry, ProjectView, ScopeTotals } from '../../shared/types'
 
 type Cell = string | number | bigint | null
 
@@ -31,14 +32,20 @@ export class ExportService {
   }
 
   balances (rows: Array<{ name: string, totals: ScopeTotals }>): string {
-    return this.csv(['Project', 'Balance', 'Confirmed', 'Unconfirmed', 'Received', 'Received from DAO', 'Donations', 'Sent', 'Transfers in', 'Transfers out', 'Network fees', 'Dust set aside'],
-      rows.map(({ name, totals }) => [name, ...[totals.balance, totals.confirmed, totals.unconfirmed, totals.received, totals.receivedDao,
-        totals.receivedDonations, totals.sent, totals.transfersIn, totals.transfersOut, totals.fees, totals.dust].map(formatDash)]))
+    return this.csv(['Project', 'Balance', 'Confirmed', 'Unconfirmed', 'Received', 'Received from DAO', 'Donations', 'Sent', 'Transfers in', 'Transfers out', 'Network fees', 'Dust set aside', 'Grants', 'Investments', 'Client payments'],
+      rows.map(({ name, totals }) => [name, ...[totals.balance, totals.confirmed, totals.unconfirmed, totals.received, totals.receivedBy.dao,
+        totals.receivedBy.donation, totals.sent, totals.transfersIn, totals.transfersOut, totals.fees, totals.dust, totals.receivedBy.grant, totals.receivedBy.investment, totals.receivedBy.client].map(formatDash)]))
   }
 
   addresses (addresses: AddressView[], projectName: (id: string | null) => string): string {
     return this.csv(['Project', 'Address', 'Label', 'Purpose', 'Balance', 'Archived'],
       addresses.map(address => [projectName(address.projectId), address.address, address.label, address.purpose, formatDash(address.balance), address.archived ? 'yes' : 'no']))
+  }
+
+  fundingSources (sources: FundingSourceView[], projectName: (id: string | null) => string, address: (id: string | null) => string): string {
+    return this.csv(['Name', 'Type', 'Project', 'Address', 'Received', 'Proposal hash', 'Link', 'Description', 'Archived'],
+      sources.map(source => [source.name, FUNDING_TYPES[source.type], projectName(source.projectId), address(source.addressId), source.received != null ? formatDash(source.received) : null,
+        source.proposalHash, source.url, source.description, source.archived ? 'yes' : 'no']))
   }
 
   /** Related projects are named only in the report of the whole organization */

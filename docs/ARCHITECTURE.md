@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes v0.4.1.
+This document describes the version after v0.4.1, see `Unreleased` in the changelog.
 
 ![The window, the main process, the keys and the network](images/architecture.svg)
 
@@ -12,22 +12,74 @@ renderer (React, sandbox, no network)
 main/routes.ts        known channel + strict zod schema
 main/controllers/     order of steps of every use case
 main/services/        small primitives without knowledge of the use case
+main/blockchains/     one adapter for each blockchain, today only Dash
 main/TreasuryContext  services and the state of the open treasury
 ```
 
 | Service | Responsibility |
 |---|---|
-| `KeyService` | BIP39, BIP44, DIP-13, addresses |
+| `KeyService` | BIP39 phrase and seed, the same for every blockchain |
 | `NdkService` | NDK-1 descriptors and keys |
 | `VaultService` | scrypt + AES-256-GCM of the phrase and the workspace key |
 | `WorkspaceStore` | atomic files |
 | `MetadataCipher` | payload of Platform documents, record ids |
-| `CoreService` | address discovery and history |
 | `LedgerService` | direction, amounts, fees, totals |
-| `TransactionService` | coin selection, building, check of inputs, signing |
 | `PlatformService` | identities, contract, documents |
 | `SyncService` | merge, conflicts, order of publishing |
 | `ExportService` | CSV |
+| `PriceService` | price of the coin in US dollars from CoinGecko |
+
+## Blockchains
+
+`main/blockchains/BlockchainAdapter.ts` is everything the treasury asks of a blockchain:
+account and address keys, a scan, a draft of a payment, the check of its inputs, the
+signature, the broadcast. Projects, accounting, funding sources, storage and sharing use only
+this interface (`context.chain`).
+
+| Part of `main/blockchains/dash/` | Responsibility |
+|---|---|
+| `DashAdapter` | the interface for Dash Core |
+| `DashKeyService` | BIP44, DIP-13, addresses |
+| `CoreService` | address discovery and history |
+| `TransactionService` | coin selection, building, check of inputs, signing |
+
+Dash Platform is not a part of the interface. It keeps the records of the organization
+whatever its money is held in, so its controllers use the Dash adapter directly
+(`context.dash`): identities are funded with DASH and signed with DIP-13 keys.
+
+There is no registry of adapters and no choice of a blockchain, because there is one. A second
+one needs, besides its adapter:
+
+- **Local file.** The workspace holds one snapshot, one list of xpubs and one list of unfinished
+  payments, all of Dash. They become a map by blockchain, `parseWorkspace` migrates old files.
+- **Records.** An address record has no blockchain, which means Dash. Others add a field.
+- **Totals.** Balances are sums of one asset (`view.asset`, `view.wallets`). Several assets
+  can be added up only in a currency, with a price for each.
+- **History.** `LedgerService` reads inputs and outputs. A blockchain with account balances
+  needs to present its transfers in this form, or a ledger of its own.
+- **Sharing.** Links carry public keys of Dash accounts. Others need a new optional field in
+  the project record.
+- **Fingerprint.** A treasury is recognized by its phrase and the network of Dash. This stays.
+
+## Funding sources
+
+A funding source belongs to a project or to the reserve and has one of the types in
+`src/shared/funding.ts`. It is stored as a record of the kind `proposal`, the name used by
+versions up to v0.4.1, with one optional field more: `type`.
+
+- A record without `type` is a Dash DAO proposal. Nothing is rewritten or published again.
+- `proposalHash` stays in every record. The window shows it only for the type `dao`.
+- An older version reads all records and shows every source as a proposal. If it changes one,
+  the type is lost and the source is a DAO proposal again.
+- A type that this version does not know is shown as Other.
+
+The kind of an incoming payment is, in this order: the category chosen by the user, the
+type of the source at the receiving address, the purpose of this address, Other. Sources of
+different types at one address give Other, because the payments can not be told apart. For the
+same reason a source shows no amount when it shares its address.
+
+An internal source counts transfers from other accounts of the treasury. They are never a part
+of the received total.
 
 ## Derivation
 
@@ -51,7 +103,7 @@ no password.
 
 NDK-1 descriptors: subject `app:patternity-treasury`, type `hkdf-sha256`, profile
 `dash:mainnet` or `dash:testnet`, purpose `metadata-encryption`, `record-index`,
-`backup-encryption` or `share-management`. **They are frozen**: a changed byte makes published metadata
+`backup-encryption`, `share-management` or `contact-encryption`. **They are frozen**: a changed byte makes published metadata
 unreadable. A test pins them.
 
 ## Data Contract
@@ -61,11 +113,13 @@ unreadable. A test pins them.
 - `treasury`: `schemaVersion`, `treasuryId`, `payload`. One per owner and id.
 - `record`: `treasuryId`, `recordId`, `payload`. One per owner, treasury and id.
 
-The type of a record (project, address, proposal, note) is inside of the payload.
+The type of a record (project, address, proposal, note, contact) is inside of the payload.
 Any organization can use the same contract, the owner of a document is its identity.
 
 Payload: `version (1) | key generation (1) | nonce (12) | tag (16) | ciphertext`,
-AES-256-GCM, padded to 64 bytes. The authenticated context is the network,
+AES-256-GCM, padded to 64 bytes. Version 1 opens with the metadata key, which every link has.
+Version 2 holds contacts and opens with the key `contact-encryption`, which no link has.
+v0.4.1 reports a contact as a document that could not be read and works on with the rest. The authenticated context is the network,
 contract, owner, treasury, document type and record id, so a payload can not be
 moved to another place.
 
@@ -81,7 +135,7 @@ recovery descriptor, then an id typed by the user. The schema is compared before
 | testnet | `9K8UFDaARiFn61Fn4mdy8LhJdTvqvWBMcESXJgbvLCv` |
 | mainnet | not registered |
 
-Registration: Platform page → Register, or `npm run contract:register`. Afterwards
+Registration: Settings → Dash Platform → Register, or `npm run contract:register`. Afterwards
 add the id to the registry and release a version, otherwise the recovery needs the
 descriptor.
 

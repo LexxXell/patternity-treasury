@@ -179,7 +179,7 @@ export class ShareController {
     // A few more than needed, so the link also shows the next projects
     const projects = this.context.recordsOf(workspace, 'project').map(({ data }) => data.accountIndex)
     const last = Math.max(RESERVE_ACCOUNT, ...projects) + ACCOUNT_GAP
-    const accounts = xpubs.slice(0, last + 1).map((xpub, account) => ({ account, ...this.context.keys.accountPublicKey(xpub, network) }))
+    const accounts = xpubs.slice(0, last + 1).map((xpub, account) => ({ account, ...this.context.dash.keys.accountPublicKey(xpub, network) }))
 
     return `${VIEWER_URL}#${encodeViewAccess({ network, identityId: identity.id, contractId, treasuryId, metadataKey, accounts })}`
   }
@@ -217,7 +217,7 @@ export class ShareController {
   }
 
   private addAccountKeys (workspace: Workspace): void {
-    const { keys } = this.context
+    const { keys } = this.context.dash
     const treasury = this.context.record(workspace, 'treasury', workspace.treasuryId)
     const accounts = [
       ...(treasury != null ? [{ record: treasury, account: RESERVE_ACCOUNT }] : []),

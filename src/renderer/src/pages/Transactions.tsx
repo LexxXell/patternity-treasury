@@ -58,7 +58,7 @@ export function Transactions () {
           <option value=''>In and out</option><option value='incoming'>Received</option><option value='outgoing'>Sent</option><option value='internal'>Internal</option><option value='mixed'>Shared with other wallets</option>
         </select>
         <button aria-expanded={more} onClick={() => setMore(!more)}><Icon name='settings' size={15} />Filters</button>
-        <ExportMenu action={action} except={['projects', 'addresses', 'balances']} scope={address != null ? { addressId: address.id } : scope === 'all' ? {} : { projectId: scope === '' ? null : scope }} />
+        <ExportMenu action={action} except={['projects', 'addresses', 'balances', 'funding']} scope={address != null ? { addressId: address.id } : scope === 'all' ? {} : { projectId: scope === '' ? null : scope }} />
       </div>
       {more && (
         <div className='toolbar'>

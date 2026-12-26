@@ -7,6 +7,7 @@ import { call, inUsd, isAddress, knownAddress, projectName, readAmount, RESERVE_
 
 export function SendModal (props: { projectId: string | null, recipient?: string, onClose: () => void }) {
   const view = useTreasury()
+  const { symbol } = view.asset
   const action = useAction()
   const sources = [...view.projects.map(({ id, name, totals }) => ({ id: id as string | null, name, balance: totals.balance })), { id: null, name: RESERVE_NAME, balance: view.reserve.balance }].filter(source => source.balance > 0n)
   const [projectIds, setProjectIds] = useState<Array<string | null>>([sources.find(({ id }) => id === props.projectId)?.id ?? sources[0]?.id ?? null])
@@ -54,7 +55,7 @@ export function SendModal (props: { projectId: string | null, recipient?: string
     return (
       <Modal title={result === 'sent' ? 'Payment sent' : 'Result not known yet'} onClose={props.onClose} onSubmit={() => { void save() }} footer={<button type='button' className='primary' onClick={props.onClose}>Done</button>}>
         {result === 'sent'
-          ? <Notice tone='good'>The network accepted {preview != null && shortDash(preview.amount)} DASH. The payment is in the list of transactions.</Notice>
+          ? <Notice tone='good'>The network accepted {preview != null && shortDash(preview.amount)} {symbol}. The payment is in the list of transactions.</Notice>
           : <Notice tone='warn'>Do not pay again. The coins stay reserved, and “Check and resend” on the Overview page repeats this very transaction, so the recipient can not be paid twice.</Notice>}
         {result === 'sent' && known == null && (
           <Field label='Save the recipient to your contacts' hint='Links to your treasury never show the name'>
@@ -72,30 +73,30 @@ export function SendModal (props: { projectId: string | null, recipient?: string
       <Modal title='Check the payment' kind='wide' onClose={props.onClose} onSubmit={() => { void confirm() }} footer={
         <>
           <button type='button' className='ghost' disabled={action.busy} onClick={() => { setPreview(null); setPassword(''); action.clear() }}>Back</button>
-          <button className='primary' disabled={action.busy || password === ''}>{action.busy ? 'Sending…' : `Send ${shortDash(preview.amount)} DASH`}</button>
+          <button className='primary' disabled={action.busy || password === ''}>{action.busy ? 'Sending…' : `Send ${shortDash(preview.amount)} ${symbol}`}</button>
         </>
       }>
         <div className='pay'>
-          <span className='amount'><Money value={preview.amount} /><small>DASH</small></span>
+          <span className='amount'><Money value={preview.amount} /><small>{symbol}</small></span>
           {view.network === 'mainnet' && <Worth value={preview.amount} />}
           {known != null ? <span className='row tight'><span className='muted'>to</span><AddressOwner known={known} /></span> : <span className='muted'>to an address that is not in your contacts</span>}
           <AddressChunks value={preview.recipient} />
         </div>
         <LookalikeNotice address={preview.recipient} />
-        {view.network === 'mainnet' && <Notice tone='warn'>This payment moves real DASH and can not be reversed. Compare the whole address with the source you got it from.</Notice>}
+        {view.network === 'mainnet' && <Notice tone='warn'>This payment moves real {symbol} and can not be reversed. Compare the whole address with the source you got it from.</Notice>}
         <dl className='facts'>
           <dt>From</dt><dd>{[...new Set(preview.inputs.map(({ project }) => project))].join(', ')}</dd>
-          <dt>Network fee</dt><dd className='money'>{formatDash(preview.fee)} DASH</dd>
-          <dt>Total</dt><dd className='money strong'>{formatDash(preview.amount + preview.fee)} DASH</dd>
+          <dt>Network fee</dt><dd className='money'>{formatDash(preview.fee)} {symbol}</dd>
+          <dt>Total</dt><dd className='money strong'>{formatDash(preview.amount + preview.fee)} {symbol}</dd>
           {note !== '' && <><dt>Note</dt><dd className='wrap'>{note}</dd></>}
         </dl>
         {preview.mixesProjects && <Notice tone='warn'>This payment combines coins of several projects. The change goes to {projectName(view, projectIds[0])}, and the projects become linked on the public chain.</Notice>}
         {inside && <Notice tone='info'>A transfer inside the treasury. The total stays the same apart from the fee, but the public chain shows that these addresses are connected.</Notice>}
-        {preview.changeToSource && <Notice tone='info'>The change of {shortDash(preview.change)} DASH goes back to the address that pays, as set in the project. Everyone can see which part of this payment is yours.</Notice>}
+        {preview.changeToSource && <Notice tone='info'>The change of {shortDash(preview.change)} {symbol} goes back to the address that pays, as set in the project. Everyone can see which part of this payment is yours.</Notice>}
         <details>
           <summary>Coins and change</summary>
           <table>
-            <thead><tr><th>Address</th><th>Project</th><th className='right'>DASH</th></tr></thead>
+            <thead><tr><th>Address</th><th>Project</th><th className='right'>{symbol}</th></tr></thead>
             <tbody>
               {preview.inputs.map(input => <tr key={`${input.txid}:${input.vout}`}><td className='mono' title={input.address}>{short(input.address)}</td><td>{input.project}</td><td className='right money'>{formatDash(input.amount)}</td></tr>)}
               {preview.changeAddress != null && <tr><td className='mono' title={preview.changeAddress}>{short(preview.changeAddress)}</td><td>{preview.changeToSource ? 'Change, back to the same address' : 'Change, to a new address of yours'}</td><td className='right money'>{formatDash(preview.change)}</td></tr>}
@@ -110,12 +111,12 @@ export function SendModal (props: { projectId: string | null, recipient?: string
   }
 
   return (
-    <Modal title='Send DASH' kind='wide' onClose={props.onClose} onSubmit={() => { void prepare() }} footer={
+    <Modal title={`Send ${symbol}`} kind='wide' onClose={props.onClose} onSubmit={() => { void prepare() }} footer={
       <><button type='button' className='ghost' onClick={props.onClose}>Cancel</button><button className='primary' disabled={action.busy || !validRecipient || value == null || value === 0n || tooMuch || projectIds.length === 0}>{action.busy ? 'Preparing…' : 'Review'}</button></>
     }>
       <RecipientField value={recipient} onChange={setRecipient} valid={validRecipient} payingIds={projectIds} />
-      <Field label='Amount' tone={tooMuch ? 'bad' : undefined} hint={tooMuch ? `Only ${shortDash(available)} DASH available` : `${shortDash(available)} DASH available, the network fee is added${view.price != null && value != null && value > 0n ? ` · ≈ ${inUsd(value, view.price)}` : ''}`}>
-        <span className='with-unit'><input inputMode='decimal' value={amount} placeholder='0.00' aria-invalid={tooMuch} onChange={event => setAmount(event.target.value)} /><span>DASH</span></span>
+      <Field label='Amount' tone={tooMuch ? 'bad' : undefined} hint={tooMuch ? `Only ${shortDash(available)} ${symbol} available` : `${shortDash(available)} ${symbol} available, the network fee is added${view.price != null && value != null && value > 0n ? ` · ≈ ${inUsd(value, view.price)}` : ''}`}>
+        <span className='with-unit'><input inputMode='decimal' value={amount} placeholder='0.00' aria-invalid={tooMuch} onChange={event => setAmount(event.target.value)} /><span>{symbol}</span></span>
       </Field>
       <fieldset>
         <legend>Pay from</legend>

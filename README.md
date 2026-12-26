@@ -1,5 +1,5 @@
 <!-- site-name: Patternity Treasury -->
-<!-- site-tagline: A local desktop treasury for organizations on Dash, recoverable from one phrase. -->
+<!-- site-tagline: A local desktop treasury for organizations, recoverable from one phrase. -->
 <!-- site-status: Preview v0.4.1 -->
 <!-- site-track: engineering -->
 <!-- site-links: [User guide](docs/USER-GUIDE.md) [Security](docs/SECURITY.md) [Architecture](docs/ARCHITECTURE.md) -->
@@ -11,8 +11,9 @@
 # Patternity Treasury
 
 <!-- site-description -->
-A desktop application that keeps the DASH of an organization separated by project.
-One recovery phrase restores the wallet and its published projects, labels and notes.
+A desktop application that keeps the funds of an organization separated by project.
+One recovery phrase restores the wallet and its published projects, funding sources and notes.
+Dash is the only supported blockchain today.
 <!-- /site-description -->
 
 There is no server, no account and no telemetry.
@@ -47,11 +48,15 @@ Do not keep significant funds in it before an independent review.
   change stay in that account, unless you confirm a payment that combines projects.
 - **Explains the history.** Payments show the other side, a category and a note.
   Reports are exported to CSV.
-- **Keeps DAO proposals.** A proposal is a record of a project, with its amounts and state.
+- **Knows where money comes from.** A project has any number of funding sources: Dash DAO
+  proposals, grants, donations, investments, clients. Each counts what its address received.
 - **Registers `.dash` names.** Each project owns its names through an identity of its
   own. A name points to that identity, not to a payment address.
-- **Encrypts records before publishing.** Projects, labels, notes and proposals are
-  stored on Dash Platform as ciphertext.
+- **Encrypts records before publishing.** Projects, labels, notes, funding sources and
+  contacts are stored on Dash Platform as ciphertext.
+- **Remembers recipients.** Contacts are encrypted with a key of their own, and a similar
+  looking address gets a warning.
+- **Shows the treasury to others.** A link opens it for reading in a browser. A trial, testnet only.
 - **Sets dust aside.** Coins below 0.0001 DASH from strangers are never spent, so they
   can not be used to link addresses.
 <!-- /site-section -->
@@ -96,6 +101,7 @@ Start with testnet: its coins have no value.
 
 - No independent security audit.
 - No Data Contract on mainnet: records stay on the computer and in backups there.
+- One blockchain. The code is prepared for others, see [Architecture](docs/ARCHITECTURE.md#blockchains), none is implemented.
 - No hardware wallets and no multisignature.
 - No Platform tokens, Platform address payments or shielded transfers.
 - No publisher certificates for Windows and macOS.
@@ -110,7 +116,8 @@ Start with testnet: its coins have no value.
 | [User guide](docs/USER-GUIDE.md) | Installation, projects, payments, publishing, names, PIN |
 | [Recovery and backups](docs/RECOVERY.md) | What the phrase restores, what it does not, the three backup files |
 | [Security](docs/SECURITY.md) | Protection, self-review, limits, how to report a vulnerability |
-| [Architecture](docs/ARCHITECTURE.md) | Layers, derivation, Data Contract, synchronization, fees |
+| [Sharing](docs/SHARING.md) | Links that open the treasury for reading |
+| [Architecture](docs/ARCHITECTURE.md) | Layers, blockchains, derivation, Data Contract, synchronization, fees |
 | [Development](docs/DEVELOPMENT.md) | Build, checks, releases, conventions |
 | [Third-party code](docs/THIRD_PARTY.md) | Components and licenses |
 | [Changelog](CHANGELOG.md) | Changes by version |

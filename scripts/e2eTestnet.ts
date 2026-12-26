@@ -92,7 +92,7 @@ async function work (): Promise<void> {
       const addressId = await metadata.createAddress({ projectId, purpose: name === 'DashABC' ? 'DAO Proposal' : 'Donations', label: `${name} main`, description: '' })
 
       if (name === 'DashABC') {
-        await metadata.saveProposal(null, { projectId, addressId, name: 'DashABC January 2027', proposalHash: 'ab'.repeat(32), url: 'https://www.dashcentral.org/p/dashabc', description: 'Test proposal', archived: false })
+        await metadata.saveFundingSource(null, { type: 'dao', projectId, addressId, name: 'DashABC January 2027', proposalHash: 'ab'.repeat(32), url: 'https://www.dashcentral.org/p/dashabc', description: 'Test proposal', archived: false })
       }
     }
   }

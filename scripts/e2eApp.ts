@@ -238,18 +238,48 @@ async function restored (run: (app: ElectronApplication, page: Page) => Promise<
 }
 
 async function screens (app: ElectronApplication, page: Page): Promise<void> {
-  for (const [index, name] of ['Overview', 'Projects', 'Transactions', 'Addresses', 'Contacts', 'Platform', 'Settings'].entries()) {
+  for (const [index, name] of ['Overview', 'Projects', 'Wallets', 'Transactions', 'Funding Sources', 'Reports', 'Settings'].entries()) {
     await open(page, name)
     await page.waitForTimeout(150)
-    await page.screenshot({ path: join(output, `${index + 10}-${name.toLowerCase()}.png`) })
+    await page.screenshot({ path: join(output, `${index + 10}-${name.toLowerCase().replace(' ', '-')}.png`) })
     await resize(app, 860, 560)
     await page.waitForTimeout(150)
     await fits(page, name)
-    await page.screenshot({ path: join(output, `${index + 10}-${name.toLowerCase()}-small.png`) })
+    await page.screenshot({ path: join(output, `${index + 10}-${name.toLowerCase().replace(' ', '-')}-small.png`) })
     await resize(app, 1320, 860)
   }
 
+  check('the main navigation is complete', (await page.locator('.side .menu').first().getByRole('button').allTextContents()).join() === 'Overview,Projects,Wallets,Transactions,Funding Sources,Reports,Settings')
+  await open(page, 'Wallets')
+  await page.getByRole('tab', { name: 'Addresses' }).click()
+  await fits(page, 'Addresses')
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: join(output, '32-addresses.png') })
+
+  await open(page, 'Funding Sources')
+  await page.getByRole('row').filter({ hasText: 'DashABC January 2027' }).click()
+  const details = page.getByRole('dialog')
+  check('a proposal keeps its hash, its page and its payments', await details.getByText('ab'.repeat(32)).count() === 1 && await details.getByRole('button', { name: 'Open the proposal' }).count() === 1 && await details.getByText('Dash DAO Proposal').count() === 1)
+  await page.waitForTimeout(250)
+  await page.screenshot({ path: join(output, '33-funding-details.png') })
+  await page.keyboard.press('Escape')
+  await details.waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'New source' }).click()
+  check('a proposal hash is asked only of a DAO proposal', await page.getByLabel('Proposal hash').count() === 0)
+  await page.getByRole('dialog').getByLabel('Project').selectOption({ label: 'EngiScrolls' })
+  await page.getByRole('dialog').getByLabel('Name').fill('Open source grant')
+  await page.waitForTimeout(250)
+  await page.screenshot({ path: join(output, '34-funding-new.png') })
+  await page.getByRole('button', { name: 'Add source' }).click()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await page.getByLabel('Type').selectOption({ label: 'External Grant' })
+  check('sources are filtered by type', await page.locator('tbody tr').count() === 1 && await page.locator('tbody tr', { hasText: 'Open source grant' }).count() === 1)
+
   await open(page, 'Settings')
+  await page.getByRole('tab', { name: 'Dash Platform' }).click()
+  await fits(page, 'Dash Platform')
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: join(output, '35-platform.png') })
   await page.getByRole('tab', { name: 'Security' }).click()
   check('the dust filter is on', await page.getByLabel('Dust limit').inputValue() === '0.0001')
   await page.screenshot({ path: join(output, '16-security.png') })
@@ -305,6 +335,7 @@ async function screens (app: ElectronApplication, page: Page): Promise<void> {
   await open(page, 'Projects')
   check('projects are restored', await page.locator('.tile').count() === 4)
   await page.locator('.tile', { hasText: 'DashABC' }).click()
+  await page.waitForTimeout(300)
   await page.screenshot({ path: join(output, '22-project.png') })
   // Shown, not turned on
   await page.getByRole('button', { name: 'Project actions' }).click()
@@ -315,8 +346,8 @@ async function screens (app: ElectronApplication, page: Page): Promise<void> {
   check('the change setting needs the master password', await page.getByRole('button', { name: 'Turn on' }).isDisabled())
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'detached' })
-  await page.getByRole('tab', { name: 'DAO proposals' }).click()
-  check('the proposal is restored', await page.getByText('DashABC January 2027').count() === 1)
+  await page.getByRole('tab', { name: 'Funding sources' }).click()
+  check('the proposal of an earlier version is a funding source', await page.getByText('DashABC January 2027').count() === 1)
 
   // Only the check, nothing is registered
   await page.getByRole('tab', { name: 'Names' }).click()
@@ -363,7 +394,8 @@ async function screens (app: ElectronApplication, page: Page): Promise<void> {
   // A contact is saved, found by its name and told from a similar address
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'detached' })
-  await open(page, 'Contacts')
+  await open(page, 'Wallets')
+  await page.getByRole('tab', { name: 'Contacts' }).click()
   await page.getByRole('button', { name: 'New contact' }).click()
   await page.getByLabel('Name', { exact: true }).fill('Design studio')
   await page.getByLabel(/^Address/).fill('yjSvwyLB5X4dqQqVMPMu6UdrFpYZ3u9v5U')

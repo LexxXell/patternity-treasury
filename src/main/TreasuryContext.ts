@@ -1,8 +1,11 @@
 import { CONTRACT_REGISTRY, PIN_ATTEMPTS, RESERVE_ACCOUNT, SHARE_CONTRACT_REGISTRY, VIEWER_URL } from '../shared/constants'
-import type { AddressData, AddressView, AppState, Branch, LocalRecord, Network, PinView, Price, RecordData, RecordDataMap, RecordKind, SharingView, TreasuryData, TreasuryView } from '../shared/types'
+import type { AddressData, AddressView, AppState, Branch, FundingSourceView, LocalRecord, Network, PinView, Price, RecordData, RecordDataMap, RecordKind, SharingView, TreasuryData, TreasuryView } from '../shared/types'
+import { fundingType, PURPOSE_FUNDING, type FundingType } from '../shared/funding'
 import { encodePublicLink } from '../shared/viewLink'
 import { GAP_LIMIT } from './constants'
-import { CoreService, DashscanCoreSource, type CoreSource } from './services/CoreService'
+import type { BlockchainAdapter } from './blockchains/BlockchainAdapter'
+import type { CoreSource } from './blockchains/dash/CoreService'
+import { DashAdapter } from './blockchains/dash/DashAdapter'
 import { ExportService } from './services/ExportService'
 import { KeyService } from './services/KeyService'
 import { LedgerService, outpoint, type OwnedMap, type TxAnnotation } from './services/LedgerService'
@@ -12,7 +15,6 @@ import { PlatformService, SdkPlatformSource, type PlatformSigner, type PlatformS
 import { coinGeckoPrice, type PriceSource } from './services/PriceService'
 import { ShareService } from './services/ShareService'
 import { SyncService } from './services/SyncService'
-import { TransactionService } from './services/TransactionService'
 import { isPin, VaultService, type VaultFile } from './services/VaultService'
 import { WorkspaceStore, type Workspace } from './services/WorkspaceStore'
 
@@ -66,13 +68,15 @@ export class TreasuryContext {
   readonly ndk = new NdkService()
   readonly cipher = new MetadataCipher()
   readonly ledger = new LedgerService()
-  readonly core = new CoreService()
-  readonly transactions = new TransactionService(this.keys)
   readonly platform = new PlatformService()
   readonly sync = new SyncService()
   readonly share = new ShareService()
   readonly exporter = new ExportService()
   readonly keyring: Keyring | null
+  /** For Dash Platform: its identities, asset locks and account keys in links are a matter of Dash */
+  readonly dash: DashAdapter
+  /** Holds the money. The treasury has one blockchain; a second one turns this into a choice by the id of its asset */
+  readonly chain: BlockchainAdapter
   readonly contractRegistry: Record<Network, string | null>
   readonly shareContracts: Record<Network, string | null>
   priceSource: PriceSource
@@ -80,12 +84,13 @@ export class TreasuryContext {
   price: Price | null = null
   session: Session | null = null
 
-  private readonly coreSources = new Map<Network, CoreSource>()
   private readonly platformSources = new Map<Network, PlatformSource>()
   private readonly lanes = new Map<string, Promise<unknown>>()
   private running = 0
 
   constructor (private readonly options: ContextOptions) {
+    this.dash = new DashAdapter(options.coreSource)
+    this.chain = this.dash
     this.store = options.store ?? new WorkspaceStore(options.root)
     this.vault = new VaultService(options.kdfCost)
     this.keyring = options.keyring ?? null
@@ -94,12 +99,11 @@ export class TreasuryContext {
     this.shareContracts = options.shareContracts ?? SHARE_CONTRACT_REGISTRY
   }
 
-  coreSource (network: Network): CoreSource {
-    return this.cached(this.coreSources, network, this.options.coreSource ?? (network => new DashscanCoreSource(network)))
-  }
-
   platformSource (network: Network): PlatformSource {
-    return this.cached(this.platformSources, network, this.options.platformSource ?? (network => new SdkPlatformSource(network)))
+    const source = this.platformSources.get(network) ?? this.options.platformSource?.(network) ?? new SdkPlatformSource(network)
+    this.platformSources.set(network, source)
+
+    return source
   }
 
   get readOnly (): boolean {
@@ -119,7 +123,7 @@ export class TreasuryContext {
     const session = this.requireSession()
 
     if (!session.workspace.recovery.complete) {
-      throw new Error('Finish the recovery on the Platform page before changing the treasury')
+      throw new Error('Finish the recovery in Settings, Dash Platform before changing the treasury')
     }
 
     return session
@@ -309,7 +313,7 @@ export class TreasuryContext {
       throw new Error('No public key is prepared for this account, unlock the treasury once to extend them')
     }
 
-    return this.keys.deriveAddress(xpub, workspace.network, branch, index)
+    return this.chain.deriveAddress(xpub, workspace.network, branch, index)
   }
 
   dust (workspace: Workspace, owned: OwnedMap): Set<string> {
@@ -320,7 +324,7 @@ export class TreasuryContext {
   owned (workspace: Workspace): OwnedMap {
     const owned: OwnedMap = new Map()
     const projects = new Map(this.recordsOf(workspace, 'project').map(project => [project.data.accountIndex, project.id]))
-    const purposes = new Map(this.recordsOf(workspace, 'address').map(({ data }) => [data.address, data.purpose]))
+    const funding = this.fundingOfAddresses(workspace)
 
     workspace.xpubs.forEach((_, accountIndex) => {
       const active = accountIndex === RESERVE_ACCOUNT || projects.has(accountIndex) ||
@@ -335,12 +339,44 @@ export class TreasuryContext {
 
         for (let index = 0; index < end; index++) {
           const address = this.derive(workspace, accountIndex, branch, index)
-          owned.set(address, { address, projectId: projects.get(accountIndex) ?? null, accountIndex, branch, index, purpose: purposes.get(address) ?? null })
+          owned.set(address, { address, projectId: projects.get(accountIndex) ?? null, accountIndex, branch, index, funding: funding.get(address) ?? null })
         }
       }
     })
 
     return owned
+  }
+
+  /** A funding source tells more than the purpose of its address. Internal funding never comes from outside */
+  private fundingOfAddresses (workspace: Workspace): Map<string, FundingType> {
+    const types = new Map<string, Set<FundingType>>()
+
+    for (const { data } of this.recordsOf(workspace, 'proposal')) {
+      const type = fundingType(data.type)
+
+      if (data.addressId != null && type !== 'internal') {
+        types.set(data.addressId, (types.get(data.addressId) ?? new Set()).add(type))
+      }
+    }
+
+    return new Map(this.recordsOf(workspace, 'address').flatMap(({ id, data }): Array<[string, FundingType]> => {
+      const [type, ...others] = types.get(id) ?? []
+      const funding = type != null && others.length === 0 ? type : type != null ? 'other' : PURPOSE_FUNDING.get(data.purpose)
+
+      return funding != null ? [[data.address, funding]] : []
+    }))
+  }
+
+  private fundingViews (workspace: Workspace, owned: OwnedMap, dust: Set<string>): FundingSourceView[] {
+    const records = this.recordsOf(workspace, 'proposal')
+
+    return records.map(({ id, data, dirty, conflict }) => {
+      const type = fundingType(data.type)
+      const address = data.addressId != null ? this.record(workspace, 'address', data.addressId)?.data.address : undefined
+      const shared = records.filter(record => record.data.addressId === data.addressId).length > 1
+
+      return { ...data, id, type, received: address == null || shared ? null : this.ledger.receivedAt(address, workspace.core.txs, owned, type === 'internal', dust), dirty, conflict: conflict != null }
+    }).sort((a, b) => b.createdAt - a.createdAt)
   }
 
   async state (): Promise<AppState> {
@@ -377,6 +413,7 @@ export class TreasuryContext {
     const pending = this.sync.pending(workspace.records)
 
     return {
+      asset: this.chain.asset,
       network: workspace.network,
       fingerprint: workspace.fingerprint,
       treasury: this.withoutKey(this.record(workspace, 'treasury', workspace.treasuryId)?.data ?? EMPTY_TREASURY),
@@ -391,7 +428,14 @@ export class TreasuryContext {
       reserve: reserve.totals,
       projects: projects.map(({ entries: _, ...project }) => project),
       addresses,
-      proposals: this.recordsOf(workspace, 'proposal').map(({ id, data, dirty }) => ({ ...data, id, dirty })),
+      wallets: [{
+        asset: this.chain.asset,
+        balance: all.totals.balance,
+        accounts: [{ id: null, accountIndex: RESERVE_ACCOUNT, totals: reserve.totals }, ...projects].map(({ id, accountIndex, totals }) => ({
+          projectId: id, path: this.chain.accountPath(workspace.network, accountIndex), balance: totals.balance, addressCount: addresses.filter(address => address.projectId === id && address.branch === 0).length
+        }))
+      }],
+      fundingSources: this.fundingViews(workspace, owned, dust),
       contacts: this.recordsOf(workspace, 'contact').filter(({ data }) => data.deleted !== true)
         .map(({ id, data: { address, name, note, createdAt }, dirty, conflict }) => ({ id, address, name, note, createdAt, dirty, conflict: conflict != null }))
         .sort((a, b) => a.name.localeCompare(b.name, 'en')),
@@ -467,7 +511,7 @@ export class TreasuryContext {
       id,
       dirty,
       conflict,
-      path: this.keys.addressPath(workspace.network, data.accountIndex, data.branch, data.index),
+      path: this.chain.addressPath(workspace.network, data.accountIndex, data.branch, data.index),
       balance: balances.get(data.address) ?? 0n,
       dust: setAside.get(data.address) ?? 0n,
       used: workspace.core.addresses[data.address] != null
@@ -500,16 +544,5 @@ export class TreasuryContext {
       default:
         return (data as RecordDataMap['project']).name
     }
-  }
-
-  private cached<T> (map: Map<Network, T>, network: Network, create: (network: Network) => T): T {
-    let source = map.get(network)
-
-    if (source == null) {
-      source = create(network)
-      map.set(network, source)
-    }
-
-    return source
   }
 }

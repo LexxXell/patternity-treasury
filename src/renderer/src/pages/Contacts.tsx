@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ContactView, LedgerEntry } from '../../../shared/types'
-import { AddressChunks, Badge, Card, Copy, Empty, FormModal, Modal, Money, Notice, TransactionList } from '../components'
+import { AddressChunks, Badge, Card, Copy, Empty, FormModal, Modal, Money, Notice, OpenRow, TransactionList } from '../components'
 import { ContactModal } from '../ContactModal'
 import { Icon } from '../icons'
 import { call, short, useTreasury } from '../lib'
@@ -13,6 +13,7 @@ const total = (entries: LedgerEntry[], address: string): bigint =>
 
 export function Contacts (props: { canSend: boolean, onSend: (address: string) => void }) {
   const view = useTreasury()
+  const { symbol } = view.asset
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
@@ -37,14 +38,14 @@ export function Contacts (props: { canSend: boolean, onSend: (address: string) =
             : <Empty title='Nothing found'>Try a part of the name or of the address.</Empty>
           : (
             <table>
-              <thead><tr><th>Name</th><th>Address</th><th className='right'>Paid, DASH</th></tr></thead>
+              <thead><tr><th>Name</th><th>Address</th><th className='right'>Paid, {symbol}</th></tr></thead>
               <tbody>
                 {visible.map(contact => (
-                  <tr key={contact.id} className='clickable' tabIndex={0} onClick={() => setSelected(contact.id)} onKeyDown={event => { if (event.key === 'Enter' && event.target === event.currentTarget) { setSelected(contact.id) } }}>
+                  <OpenRow key={contact.id} onOpen={() => setSelected(contact.id)}>
                     <td><span className='row'><strong>{contact.name}</strong>{contact.conflict && <Badge tone='bad'>Conflict</Badge>}</span>{contact.note !== '' && <small className='clamp'>{contact.note}</small>}</td>
                     <td><span className='row tight'><span className='mono soft' title={contact.address}>{short(contact.address)}</span><Copy value={contact.address} /></span></td>
                     <td className='right'><Money value={total(paidTo(view.transactions, contact.address), contact.address)} pad /></td>
-                  </tr>
+                  </OpenRow>
                 ))}
               </tbody>
             </table>
@@ -58,6 +59,7 @@ export function Contacts (props: { canSend: boolean, onSend: (address: string) =
 
 function ContactDetails (props: { contact: ContactView, canSend: boolean, onSend: (address: string) => void, onMoved: (id: string) => void, onClose: () => void }) {
   const view = useTreasury()
+  const { symbol } = view.asset
   const { contact } = props
   const [dialog, setDialog] = useState<'edit' | 'remove' | null>(null)
   const [selected, setSelected] = useState<LedgerEntry | null>(null)
@@ -92,7 +94,7 @@ function ContactDetails (props: { contact: ContactView, canSend: boolean, onSend
         <Copy value={contact.address} label='Copy address' className='small' />
       </div>
       {contact.note !== '' && <p className='soft wrap'>{contact.note}</p>}
-      <div className='spread'><strong>Payments</strong>{entries.length > 0 && <span className='muted'><Money value={total(entries, contact.address)} /> DASH in total</span>}</div>
+      <div className='spread'><strong>Payments</strong>{entries.length > 0 && <span className='muted'><Money value={total(entries, contact.address)} /> {symbol} in total</span>}</div>
       {entries.length === 0 ? <p className='muted'>You have not paid to this address yet.</p> : <TransactionList compact entries={entries} onSelect={setSelected} />}
     </Modal>
   )

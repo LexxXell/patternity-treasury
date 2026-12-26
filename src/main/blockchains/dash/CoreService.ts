@@ -1,7 +1,8 @@
 import { InstantLock, Transaction, DashCoreSDK } from 'dash-core-sdk'
-import type { Branch, CoreTx, Network, Utxo } from '../../shared/types'
-import { ACCOUNT_GAP, ADDRESS_CHUNK, DASHSCAN_URLS, FINAL_CONFIRMATIONS, GAP_LIMIT, MAX_PAGES, PAGE_LIMIT, REQUEST_TIMEOUT_MS, RETRY_DELAYS_MS } from '../constants'
-import type { AddressSnapshot } from './WorkspaceStore'
+import type { Branch, CoreTx, Network, Utxo } from '../../../shared/types'
+import { ACCOUNT_GAP, ADDRESS_CHUNK, DASHSCAN_URLS, FINAL_CONFIRMATIONS, GAP_LIMIT, MAX_PAGES, PAGE_LIMIT, REQUEST_TIMEOUT_MS, RETRY_DELAYS_MS } from '../../constants'
+import type { AddressSnapshot } from '../../services/WorkspaceStore'
+import type { ScanRequest, ScanResult } from '../BlockchainAdapter'
 
 interface DashscanTx {
   hash: string
@@ -238,26 +239,6 @@ export class DashscanCoreSource implements CoreSource {
   }
 }
 
-export interface ScanResult {
-  tip: number
-  addresses: Record<string, AddressSnapshot>
-  txs: CoreTx[]
-  utxos: Utxo[]
-  /** Highest used index per "account/branch" */
-  lastUsed: Record<string, number>
-  accounts: number[]
-}
-
-export interface ScanRequest {
-  xpubs: string[]
-  /** Accounts of known projects, they are always scanned */
-  accounts: number[]
-  /** Highest index known from metadata per "account/branch", may be beyond the gap limit */
-  knownIndexes: Record<string, number>
-  derive: (account: number, branch: Branch, index: number) => string
-  previous: { addresses: Record<string, AddressSnapshot>, txs: CoreTx[] }
-}
-
 /** Primitives that read the state of the wallet from a data source */
 export class CoreService {
   /**
@@ -315,7 +296,7 @@ export class CoreService {
     }
   }
 
-  async scan (source: CoreSource, request: ScanRequest): Promise<ScanResult> {
+  async scan (source: CoreSource, request: ScanRequest): Promise<Omit<ScanResult, 'warning'>> {
     const tip = await source.tip()
     const { infos, utxos, lastUsed, accounts } = await this.discover(source, request)
     const previousTxs = new Map(request.previous.txs.map(tx => [tx.txid, tx]))
@@ -347,7 +328,7 @@ export class CoreService {
   }
 
   /** Compares the history with the reported balances, null when they agree */
-  verify (result: ScanResult): string | null {
+  verify (result: Omit<ScanResult, 'warning'>): string | null {
     const balances = new Map<string, bigint>()
 
     for (const tx of result.txs) {

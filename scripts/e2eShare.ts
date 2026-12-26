@@ -4,6 +4,7 @@
 //   contract  registers the contract of the links with the identity of the funded wallet, runs once
 //   prepare   a new wallet with an identity and one published project, paid by the funded wallet, runs once
 //   links     creates, opens, updates, recovers and closes links, and measures the price of every write
+//   records   a contact and funding sources: published, restored from the phrase, seen or not seen by a link
 // The new wallet is written to <work dir>/share.mnemonic, the links that stay open to <work dir>/links.json.
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -251,8 +252,40 @@ async function links (): Promise<void> {
   await writeFile(join(dir, 'links.json'), JSON.stringify({ privateUrl: partnerUrl, publicUrl, closedUrl: auditorUrl, legacyUrl: await share.viewLink(PASSWORD), balance: view(owner).totals.balance.toString(), projects: view(owner).projects.map(project => project.name) }), { mode: 0o600 })
 }
 
+async function records (): Promise<void> {
+  const { metadata, platform, share, ...owner } = await openProfile('owner', walletFile)
+  await platform.unlock(PASSWORD)
+  await platform.synchronize()
+  const project = view(owner).projects[0]
+  const contact = { name: 'Contact of the check', address: 'yXMdWkpWrn2zhc8a4npbL3k5Ya8wBKAkSS', note: 'Private note' }
+
+  if (!view(owner).contacts.some(({ name }) => name === contact.name)) {
+    await metadata.saveContact(null, contact)
+  }
+
+  for (const [type, name] of [['grant', 'Grant of the check'], ['dao', 'Proposal of the check']] as const) {
+    if (!view(owner).fundingSources.some(source => source.name === name)) {
+      await metadata.saveFundingSource(null, { type, projectId: project.id, addressId: null, name, proposalHash: type === 'dao' ? 'ab'.repeat(32) : '', url: '', description: '', archived: false })
+    }
+  }
+
+  await platform.synchronize()
+  check('everything is published', view(owner).platform.pending.length === 0, view(owner).platform)
+  const expected = view(owner).fundingSources.map(({ type, name, proposalHash }) => `${type} ${name} ${proposalHash}`).sort()
+  step(`funding sources: ${expected.map(line => line.slice(0, 40)).join(', ')}`)
+
+  const profile = `restored-${Date.now()}`
+  const [restored, visitor] = await Promise.all([openProfile(profile, walletFile), share.viewLink(PASSWORD).then(visit)])
+  const same = ({ fundingSources }: ReturnType<typeof view>): boolean => fundingSources.map(({ type, name, proposalHash }) => `${type} ${name} ${proposalHash}`).sort().join() === expected.join()
+  check('the phrase restores the funding sources', same(view(restored)), view(restored).fundingSources)
+  check('the phrase restores the contacts', view(restored).contacts.some(({ name, address, note }) => name === contact.name && address === contact.address && note === contact.note), view(restored).contacts)
+  check('a link shows the funding sources', same(visitor), visitor.fundingSources)
+  check('a link shows no contacts', visitor.contacts.length === 0 && !JSON.stringify(visitor, (_, value) => typeof value === 'bigint' ? value.toString() : value).includes(contact.name), visitor.contacts)
+  await rm(join(dir, profile), { recursive: true })
+}
+
 await mkdir(dir, { recursive: true })
-const phases: Record<string, () => Promise<void>> = { contract, prepare, links }
+const phases: Record<string, () => Promise<void>> = { contract, prepare, links, records }
 
 phases[phase]().then(() => process.exit(), error => {
   console.error('FAIL:', error)

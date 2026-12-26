@@ -2,25 +2,25 @@ import { useState, type ReactNode } from 'react'
 import { DEFAULT_PIN_LIMIT, PIN_ATTEMPTS } from '../../../shared/constants'
 import { parseDash } from '../../../shared/money'
 import type { AppState } from '../../../shared/types'
-import { ExportButtons } from '../ExportButtons'
 import { Card, Copy, Field, FormModal, isNewPassword, NewPassword, Notice, PasswordField, PasswordModal, Result, Tabs } from '../components'
 import { call, plural, readAmount, shortDash, useAction, useTreasury } from '../lib'
 import { LabelModal } from '../Onboarding'
+import { Platform } from './Platform'
 import { Sharing } from './Sharing'
 
-type Tab = 'organization' | 'security' | 'sharing' | 'backups' | 'reports' | 'details'
+export type SettingsTab = 'organization' | 'security' | 'sharing' | 'platform' | 'backups' | 'details'
 
-export function Settings (props: { state: AppState, onChange: () => Promise<void> }) {
-  const [tab, setTab] = useState<Tab>('organization')
+export function Settings (props: { state: AppState, tab: SettingsTab, onTab: (tab: SettingsTab) => void, onChange: () => Promise<void> }) {
+  const { tab } = props
 
   return (
     <>
-      <Tabs<Tab> value={tab} onChange={setTab} items={[{ id: 'organization', label: 'Organization' }, { id: 'security', label: 'Security' }, { id: 'sharing', label: 'Sharing' }, { id: 'backups', label: 'Backups' }, { id: 'reports', label: 'Reports' }, { id: 'details', label: 'Details' }]} />
+      <Tabs<SettingsTab> value={tab} onChange={props.onTab} items={[{ id: 'organization', label: 'Organization' }, { id: 'security', label: 'Security' }, { id: 'sharing', label: 'Sharing' }, { id: 'platform', label: 'Dash Platform' }, { id: 'backups', label: 'Backups' }, { id: 'details', label: 'Details' }]} />
       {tab === 'organization' && <><General /><SignInName state={props.state} onChange={props.onChange} /></>}
       {tab === 'security' && <Security onChange={props.onChange} />}
       {tab === 'sharing' && <Sharing />}
       {tab === 'backups' && <Backups />}
-      {tab === 'reports' && <Card title='Reports of the organization'><p className='muted'>CSV files without keys and xpub. Reports of one project are on its page.</p><ExportButtons scope={{}} /></Card>}
+      {tab === 'platform' && <Platform />}
       {tab === 'details' && <About />}
     </>
   )
@@ -56,7 +56,7 @@ function General () {
 
   return (
     <Card title='Organization'>
-      <form className='stack' onSubmit={event => { event.preventDefault(); void action.run(async () => { await call('treasury.update', { name, description, website }); return 'Saved on this computer. Publish it on the Platform page' }) }}>
+      <form className='stack' onSubmit={event => { event.preventDefault(); void action.run(async () => { await call('treasury.update', { name, description, website }); return 'Saved on this computer. Publish it under Dash Platform' }) }}>
         <div className='grid-2'>
           <Field label='Name'><input value={name} maxLength={100} onChange={event => setName(event.target.value)} /></Field>
           <Field label='Website'><input value={website} placeholder='https://' onChange={event => setWebsite(event.target.value)} /></Field>
@@ -71,6 +71,7 @@ function General () {
 
 function Security (props: { onChange: () => Promise<void> }) {
   const view = useTreasury()
+  const { symbol } = view.asset
   const action = useAction()
   const password = useAction()
   const { settings } = view
@@ -93,7 +94,7 @@ function Security (props: { onChange: () => Promise<void> }) {
             <input type='number' aria-label='Minutes' min={1} max={240} value={minutes} onChange={event => setMinutes(event.target.value)} />
             <button disabled={minutes === String(settings.autoLockMinutes)} onClick={() => { void save(async () => { await call('treasury.updateSettings', { ...settings, autoLockMinutes: Number(minutes) }) }) }}>Save</button>
           </Setting>
-          <Setting title='PIN for payments' text={view.pin.enabled ? `Replaces the master password until the lock, ${view.pin.limit != null ? `up to ${shortDash(view.pin.limit)} DASH in total` : 'without a limit'}. ${view.pin.ready ? 'It works now.' : 'It works after the next entry of the master password.'}` : 'Four digits instead of the master password, until the lock. The keys stay in the memory of this computer for that time.'}>
+          <Setting title='PIN for payments' text={view.pin.enabled ? `Replaces the master password until the lock, ${view.pin.limit != null ? `up to ${shortDash(view.pin.limit)} {symbol} in total` : 'without a limit'}. ${view.pin.ready ? 'It works now.' : 'It works after the next entry of the master password.'}` : 'Four digits instead of the master password, until the lock. The keys stay in the memory of this computer for that time.'}>
             {view.pin.enabled && <button onClick={() => { void save(async () => { await call('treasury.removePin', null) }) }}>Turn off</button>}
             <button onClick={() => setPin(true)}>{view.pin.enabled ? 'Change…' : 'Set PIN…'}</button>
           </Setting>
@@ -101,10 +102,10 @@ function Security (props: { onChange: () => Promise<void> }) {
             <input type='checkbox' className='switch' role='switch' aria-label='Close everything on lock' checked={settings.hideOnLock} onChange={event => { void save(async () => { await call('treasury.updateSettings', { ...settings, hideOnLock: event.target.checked }) }) }} />
           </Setting>
           <Setting title='Set dust aside' text='Coins from strangers below this amount are never spent, so nobody can link your addresses with them. 0 turns the filter off.'>
-            <span className='with-unit'><input inputMode='decimal' aria-label='Dust limit' value={dust} onChange={event => setDust(event.target.value)} /><span>DASH</span></span>
+            <span className='with-unit'><input inputMode='decimal' aria-label='Dust limit' value={dust} onChange={event => setDust(event.target.value)} /><span>{symbol}</span></span>
             <button disabled={dust === shortDash(settings.dustLimit)} onClick={() => { void save(async () => { await call('treasury.updateSettings', { ...settings, dustLimit: Number(dust) === 0 ? 0n : parseDash(dust.replace(',', '.')) }) }) }}>Save</button>
           </Setting>
-          <Setting title='Value in US dollars' text='Asks CoinGecko for the price of DASH every few minutes. The request holds no amounts and no addresses, but CoinGecko sees your IP address.'>
+          <Setting title='Value in US dollars' text='Asks CoinGecko for the price of the coin every few minutes. The request holds no amounts and no addresses, but CoinGecko sees your IP address.'>
             <input type='checkbox' className='switch' role='switch' aria-label='Value in US dollars' checked={settings.showPrice} onChange={event => { void save(async () => { await call('treasury.updateSettings', { ...settings, showPrice: event.target.checked }); await call('core.refresh', null) }) }} />
           </Setting>
           <Setting title='View without a password' text={view.keyringAvailable ? 'Opens balances and history with the system keyring. The first payment or publishing still needs the master password.' : 'This system has no secure keyring.'}>
@@ -138,6 +139,7 @@ function Security (props: { onChange: () => Promise<void> }) {
 
 function PinModal (props: { onClose: () => void }) {
   const view = useTreasury()
+  const { symbol } = view.asset
   const [password, setPassword] = useState('')
   const [pin, setPin] = useState('')
   const [repeated, setRepeated] = useState('')
@@ -155,7 +157,7 @@ function PinModal (props: { onClose: () => void }) {
         <Field label='Repeat the PIN' tone={repeated.length === 4 ? repeated === pin ? 'good' : 'bad' : undefined} hint={repeated.length < 4 ? ' ' : repeated === pin ? 'The PINs match' : 'The PINs are different'}><input className='pin' type='password' inputMode='numeric' autoComplete='off' maxLength={4} value={repeated} onChange={event => setRepeated(digits(event.target.value))} /></Field>
       </div>
       <label className='check'><input type='checkbox' checked={limited} onChange={event => setLimited(event.target.checked)} />Limit what the PIN can spend</label>
-      {limited && <Field label='Limit' tone={value == null || value === 0n ? 'bad' : undefined} hint='For all payments together. The master password is asked above it, and starts the limit again'><span className='with-unit'><input inputMode='decimal' value={limit} onChange={event => setLimit(event.target.value)} /><span>DASH</span></span></Field>}
+      {limited && <Field label='Limit' tone={value == null || value === 0n ? 'bad' : undefined} hint='For all payments together. The master password is asked above it, and starts the limit again'><span className='with-unit'><input inputMode='decimal' value={limit} onChange={event => setLimit(event.target.value)} /><span>{symbol}</span></span></Field>}
       <Notice tone='info'>After {PIN_ATTEMPTS} wrong attempts only the master password works. A PIN stops a person at your computer, not malware on it.</Notice>
     </FormModal>
   )
@@ -172,7 +174,7 @@ function Backups () {
       {view.platform.pending.length > 0 && <Notice tone='warn'>{plural(view.platform.pending.length, 'change')} exist only on this computer. Publish them or save a backup.</Notice>}
       <div>
         <Setting title='Wallet backup' text='Encrypted recovery phrase and all local data. Opens with the current master password.'><button disabled={action.busy} onClick={() => { void action.run(async () => saved(await call('backup.saveWallet', null))) }}>Save…</button></Setting>
-        <Setting title='Metadata backup' text='Projects, labels, proposals and notes, encrypted with a key of the recovery phrase.'><button onClick={() => setDialog('export')}>Save…</button><button disabled={!view.recovery.complete} onClick={() => setDialog('import')}>Import…</button></Setting>
+        <Setting title='Metadata backup' text='Projects, labels, funding sources and notes, encrypted with a key of the recovery phrase.'><button onClick={() => setDialog('export')}>Save…</button><button disabled={!view.recovery.complete} onClick={() => setDialog('import')}>Import…</button></Setting>
         <Setting title='Recovery descriptor' text='Public identifiers that speed up the recovery: identity, contract, versions. No keys, but it links the treasury to its identity.'><button disabled={action.busy} onClick={() => { void action.run(async () => saved(await call('backup.saveDescriptor', null))) }}>Save…</button></Setting>
       </div>
       <Result action={action} />

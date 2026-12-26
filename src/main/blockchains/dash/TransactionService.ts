@@ -1,9 +1,10 @@
 import { Input, Output, PrivateKey, Script, Transaction, TransactionType } from 'dash-core-sdk'
 import { AssetLockTx } from 'dash-core-sdk/src/types/ExtraPayload/AssetLockTx.js'
-import type { Network, Utxo } from '../../shared/types'
-import { DUST_THRESHOLD, FEE_PER_BYTE, MAX_FEE } from '../constants'
+import type { Network, Utxo } from '../../../shared/types'
+import { DUST_THRESHOLD, FEE_PER_BYTE, MAX_FEE } from '../../constants'
 import type { CoreSource } from './CoreService'
-import type { KeyService } from './KeyService'
+import type { ChangeFor } from '../BlockchainAdapter'
+import type { DashKeyService } from './DashKeyService'
 
 const SEQUENCE_FINAL = 0xffffffff
 
@@ -12,12 +13,13 @@ export interface BuiltTransaction {
   inputs: Utxo[]
   fee: bigint
   change: bigint
+  changeAddress: string
 }
 
 export type OutputFactory = () => { outputs: Output[], assetLock?: AssetLockTx }
 
 export class TransactionService {
-  constructor (private readonly keys: KeyService) {}
+  constructor (private readonly keys: DashKeyService) {}
 
   paymentOutputs (address: string, amount: bigint, network: Network): OutputFactory {
     const type = this.keys.classifyAddress(address, network)
@@ -45,7 +47,7 @@ export class TransactionService {
    * signed size; change below the dust limit is added to the fee. The address of the
    * change may depend on the chosen coins.
    */
-  build (utxos: Utxo[], factory: OutputFactory, changeFor: (inputs: Utxo[]) => string): BuiltTransaction & { changeAddress: string } {
+  build (utxos: Utxo[], factory: OutputFactory, changeFor: ChangeFor): BuiltTransaction {
     const sorted = [...utxos].sort((a, b) => a.amount < b.amount ? 1 : a.amount > b.amount ? -1 : 0)
     const inputs: Utxo[] = []
 
@@ -121,7 +123,7 @@ export class TransactionService {
     return BigInt(transaction.bytes().length + transaction.inputs.length * (108 - 25))
   }
 
-  private checked (built: BuiltTransaction, changeAddress: string): BuiltTransaction & { changeAddress: string } {
+  private checked (built: Omit<BuiltTransaction, 'changeAddress'>, changeAddress: string): BuiltTransaction {
     if (built.fee > MAX_FEE) {
       throw new Error('Network fee is unreasonably high, combine fewer coins')
     }

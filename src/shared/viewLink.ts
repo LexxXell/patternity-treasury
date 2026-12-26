@@ -140,5 +140,5 @@ export function uncoveredProjects (known: (account: number) => boolean, projects
   }
 
   return `The money of these projects is not shown or counted: ${missing.join(', ')}. ` +
-    (readOnly ? 'The owner has to publish them again with a current version of the application.' : 'Unlock signing on the Platform page once, then refresh.')
+    (readOnly ? 'The owner has to publish them again with a current version of the application.' : 'Unlock signing in Settings, Dash Platform once, then refresh.')
 }

@@ -5,11 +5,11 @@ import { registeredApp } from './fakes'
 
 describe('Price of DASH', () => {
   test('takes only a sensible answer', () => {
-    expect(parsePrice({ dash: { usd: 30.36, usd_24h_change: 1.38 } }, 5)).toEqual({ usd: 30.36, change: 1.38, time: 5 })
-    expect(parsePrice({ dash: { usd: 30.36, usd_24h_change: null } }, 5).change).toBeNull()
+    expect(parsePrice({ dash: { usd: 30.36, usd_24h_change: 1.38 } }, 'dash', 5)).toEqual({ usd: 30.36, change: 1.38, time: 5 })
+    expect(parsePrice({ dash: { usd: 30.36, usd_24h_change: null } }, 'dash', 5).change).toBeNull()
 
     for (const answer of [null, {}, { dash: {} }, { dash: { usd: '30' } }, { dash: { usd: -1 } }, { dash: { usd: 0 } }, 'error']) {
-      expect(() => parsePrice(answer, 5)).toThrow(/no price/)
+      expect(() => parsePrice(answer, 'dash', 5)).toThrow(/no price/)
     }
   })
 

@@ -87,7 +87,7 @@ export async function openSession (context: TreasuryContext, link: string): Prom
   const xpubs: string[] = []
 
   for (const { account, publicKey, chainCode } of access.accounts) {
-    xpubs[account] = context.keys.publicXpub(publicKey, chainCode, access.network)
+    xpubs[account] = context.dash.keys.publicXpub(publicKey, chainCode, access.network)
   }
 
   context.session = { id: 'viewer', vault: null as unknown as VaultFile, workspaceKey: new Uint8Array(), workspace: workspaceOf(access, xpubs), keyringEnabled: false, signer: null, quick: null }
@@ -111,7 +111,7 @@ export async function loadRecords (context: TreasuryContext, platform: PlatformC
 
   for (const { accountIndex, accountKey } of accounts) {
     if (accountKey != null && workspace.xpubs[accountIndex] == null) {
-      workspace.xpubs[accountIndex] = context.keys.accountXpubOf(accountKey, workspace.network)
+      workspace.xpubs[accountIndex] = context.dash.keys.accountXpubOf(accountKey, workspace.network)
     }
   }
 

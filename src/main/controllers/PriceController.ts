@@ -23,7 +23,7 @@ export class PriceController {
     }
 
     try {
-      context.price = await context.priceSource()
+      context.price = await context.priceSource(context.chain.asset)
     } catch {
       if (age > STALE_MS) {
         context.price = null

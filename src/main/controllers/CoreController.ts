@@ -1,15 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { Transaction } from 'dash-core-sdk'
 import type { CoinSource } from '../../shared/api'
-import type { Branch, SendPreview, Utxo } from '../../shared/types'
+import type { SendPreview, Utxo } from '../../shared/types'
 import { uncoveredProjects } from '../../shared/viewLink'
+import type { ChangeFor, Draft } from '../blockchains/BlockchainAdapter'
 import { SEND_VISIBLE_MS } from '../constants'
 import { outpoint } from '../services/LedgerService'
-import type { BuiltTransaction, OutputFactory } from '../services/TransactionService'
 import type { StoredSend, Workspace } from '../services/WorkspaceStore'
 import type { Session, TreasuryContext } from '../TreasuryContext'
 
-interface PreparedSend extends BuiltTransaction {
+interface PreparedSend extends Draft {
   sessionId: string
   recipient: string
   amount: bigint
@@ -34,10 +33,9 @@ export class CoreController {
     await this.context.exclusive('core', async () => {
       const session = this.context.requireSession()
       const { workspace } = session
-      const source = this.context.coreSource(workspace.network)
 
       try {
-        const result = await this.context.core.scan(source, {
+        const result = await this.context.chain.scan(workspace.network, {
           xpubs: workspace.xpubs,
           accounts: [0, ...this.context.recordsOf(workspace, 'project').map(({ data }) => data.accountIndex)],
           knownIndexes: this.knownIndexes(workspace),
@@ -50,7 +48,7 @@ export class CoreController {
         workspace.core = {
           lastSync: Date.now(),
           lastError: null,
-          warning: [this.context.core.verify(result), uncovered].filter(text => text != null).join(' ') || null,
+          warning: [result.warning, uncovered].filter(text => text != null).join(' ') || null,
           tip: result.tip,
           addresses: result.addresses,
           txs: result.txs,
@@ -108,7 +106,7 @@ export class CoreController {
    * The change belongs to the first project of the source: a new address of its change
    * branch, or the address that paid most when the project is set so.
    */
-  build (workspace: Workspace, source: CoinSource, outputs: OutputFactory): BuiltTransaction & { issued: IssuedChange | null, changeAddress: string } {
+  build (workspace: Workspace, source: CoinSource, draft: (coins: Utxo[], changeFor: ChangeFor) => Draft): Draft & { issued: IssuedChange | null } {
     const [projectId] = source.projectIds
     const project = projectId != null ? this.context.record(workspace, 'project', projectId)?.data : undefined
     const account = projectId == null ? 0 : project?.accountIndex
@@ -121,7 +119,7 @@ export class CoreController {
     const index = workspace.nextIndex[key] ?? 0
     const fresh = this.context.derive(workspace, account, 1, index)
     const owned = this.context.owned(workspace)
-    const built = this.context.transactions.build(this.spendable(workspace, source), outputs, inputs =>
+    const built = draft(this.spendable(workspace, source), inputs =>
       (project?.changeToSource === true ? this.largestSource(inputs.filter(({ address }) => owned.get(address)?.accountIndex === account)) : null) ?? fresh)
 
     return { ...built, issued: built.change > 0n && built.changeAddress === fresh ? { key, index } : null }
@@ -152,7 +150,7 @@ export class CoreController {
         throw new Error('A selected coin does not belong to this wallet')
       }
 
-      return this.context.keys.privateKey(seed, workspace.network, this.context.keys.addressPath(workspace.network, own.accountIndex, own.branch as Branch, own.index))
+      return this.context.chain.privateKey(seed, workspace.network, own.accountIndex, own.branch, own.index)
     })
   }
 
@@ -168,8 +166,7 @@ export class CoreController {
     this.context.cipher.assertFits('txNote', { txid: '0'.repeat(64), note: input.note, category: input.category, projectId: null })
 
     const recipient = input.recipient.trim()
-    const outputs = this.context.transactions.paymentOutputs(recipient, input.amount, workspace.network)
-    const built = this.build(workspace, input.source, outputs)
+    const built = this.build(workspace, input.source, (coins, changeFor) => this.context.chain.draftPayment(workspace.network, { recipient, amount: input.amount }, coins, changeFor))
     const owned = this.context.owned(workspace)
     const projects = new Set(built.inputs.map(({ address }) => owned.get(address)?.projectId ?? null))
 
@@ -191,7 +188,7 @@ export class CoreController {
       changeToSource: built.change > 0n && built.issued == null,
       inputs: built.inputs.map(({ txid, vout, address, amount }) => ({ txid, vout, address, amount, project: this.projectName(workspace, owned.get(address)?.projectId ?? null) })),
       mixesProjects: projects.size > 1,
-      unsignedHex: built.transaction.hex()
+      unsignedHex: built.unsignedHex
     }
   }
 
@@ -211,12 +208,13 @@ export class CoreController {
       throw new Error('The selected coins are not available any more, prepare the payment again')
     }
 
-    const source = this.context.coreSource(workspace.network)
-    await this.context.transactions.verifyInputs(source, prepared.inputs)
-    await this.context.withSeed(session, password, async seed => {
+    await this.context.chain.verifyInputs(workspace.network, prepared.inputs)
+    const signed = await this.context.withSeed(session, password, async seed => {
       const keys = this.signingKeys(workspace, seed, prepared.inputs)
-      this.context.transactions.sign(prepared.transaction, keys, workspace.network)
+      const signed = this.context.chain.sign(workspace.network, prepared, keys)
       keys.forEach(key => key.fill(0))
+
+      return signed
     }, prepared.amount + prepared.fee)
 
     // A prepared payment is signed once
@@ -224,8 +222,8 @@ export class CoreController {
 
     const send: StoredSend = {
       id,
-      txid: prepared.transaction.hash(),
-      txHex: prepared.transaction.hex(),
+      txid: signed.txid,
+      txHex: signed.hex,
       inputs: prepared.inputs.map(utxo => `${utxo.txid}:${utxo.vout}`),
       recipient: prepared.recipient,
       amount: prepared.amount,
@@ -280,10 +278,8 @@ export class CoreController {
   }
 
   private async broadcast (session: Session, send: StoredSend): Promise<void> {
-    const source = this.context.coreSource(session.workspace.network)
-
     try {
-      await source.broadcast(Transaction.fromHex(send.txHex))
+      await this.context.chain.broadcast(session.workspace.network, send.txHex)
       send.status = 'sent'
       send.error = null
     } catch (error) {
@@ -297,9 +293,7 @@ export class CoreController {
   }
 
   private async isKnown (workspace: Workspace, txid: string): Promise<boolean> {
-    const source = this.context.coreSource(workspace.network)
-
-    return await source.status(txid) != null || await source.rawTransaction(txid) != null
+    return await this.context.chain.isKnown(workspace.network, txid)
   }
 
   private findSend (session: Session, id: string): StoredSend {

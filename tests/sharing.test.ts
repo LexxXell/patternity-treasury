@@ -304,11 +304,11 @@ describe('Recovery and content of the links', () => {
     const { app, platform } = await sharedApp()
     const id = await app.share.create('Auditor', PASSWORD)
     await app.share.setPublic({ enabled: true, password: PASSWORD, confirmation: 'Test Treasury' })
-    const { keys, ndk } = app.context
+    const { keys, dash, ndk } = app.context
     const seed = keys.mnemonicToSeed(MNEMONIC, '')
     const signing = [
-      seed, keys.identityKey(seed, 'testnet', 0, 0), keys.identityKey(seed, 'testnet', 0, 2), ndk.deriveKey(seed, 'share-management', 'testnet'),
-      ...[0, 1].flatMap(account => [keys.privateKey(seed, 'testnet', `m/44'/1'/${account}'`), keys.privateKey(seed, 'testnet', `m/44'/1'/${account}'/0/0`)])
+      seed, dash.keys.identityKey(seed, 'testnet', 0, 0), dash.keys.identityKey(seed, 'testnet', 0, 2), ndk.deriveKey(seed, 'share-management', 'testnet'),
+      ...[0, 1].flatMap(account => [dash.keys.privateKey(seed, 'testnet', `m/44'/1'/${account}'`), dash.keys.privateKey(seed, 'testnet', `m/44'/1'/${account}'/0/0`)])
     ].map(hex)
     const secret = Buffer.from(code(await app.share.reveal(id, PASSWORD)).slice(2), 'base64url').toString('hex')
     const opened = app.workspace.records.map(({ data }) => JSON.stringify(data)).join() + platform.shares.flatMap(({ properties }) => Object.values(properties).map(hex)).join()
@@ -319,7 +319,7 @@ describe('Recovery and content of the links', () => {
     expect([secret, app.workspace.metadataKey, app.workspace.sharing.key ?? ''].filter(key => shown.includes(key))).toEqual([])
     const accountKey = app.context.recordsOf(app.workspace, 'project')[0].data.accountKey ?? ''
     expect(Buffer.from(accountKey, 'base64url')[0]).toBeOneOf([2, 3])
-    expect(keys.accountXpubOf(accountKey, 'testnet').length).toBe(app.workspace.xpubs[1].length)
+    expect(dash.keys.accountXpubOf(accountKey, 'testnet').length).toBe(app.workspace.xpubs[1].length)
   })
 
   test('the long link still works, and learns about new projects too', async () => {

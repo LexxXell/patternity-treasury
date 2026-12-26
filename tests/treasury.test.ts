@@ -247,7 +247,8 @@ describe('Accounting', () => {
     chain.fund(addressA, 10_000_000n)
     chain.fund(addressB, 3_000_000n)
     await app.core.refresh()
-    expect(app.view.totals).toMatchObject({ received: 13_000_000n, receivedDonations: 10_000_000n, receivedDao: 3_000_000n, balance: 13_000_000n, sent: 0n })
+    expect(app.view.totals.receivedBy).toMatchObject({ donation: 10_000_000n, dao: 3_000_000n, other: 0n })
+    expect(app.view.totals).toMatchObject({ received: 13_000_000n, balance: 13_000_000n, sent: 0n })
 
     // Project A pays project B, then the outside world
     const source = { projectIds: [a], addressIds: [] }
@@ -673,7 +674,7 @@ describe('Recovery', () => {
     for (const name of ['Patternity', 'EngiScrolls', 'DashABC']) {
       const projectId = await app.metadata.createProject({ name, description: `${name} описание`, website: 'https://patternity.dev' })
       const addressId = await app.metadata.createAddress(address(projectId, 'Donations', `${name} donations`))
-      await app.metadata.saveProposal(null, { projectId, addressId, name: `${name} proposal`, proposalHash: 'ab'.repeat(32), url: '', description: '', archived: false })
+      await app.metadata.saveFundingSource(null, { type: 'dao', projectId, addressId, name: `${name} proposal`, proposalHash: 'ab'.repeat(32), url: '', description: '', archived: false })
     }
 
     // Beyond of the gap limit without any payment before it
@@ -807,7 +808,7 @@ describe('Reports', () => {
     await app.core.confirmSend((await app.core.prepareSend({ ...payment, source: { projectIds: [a], addressIds: [] }, recipient: abc })).id, PASSWORD)
     await app.core.refresh()
 
-    for (const report of ['projects', 'addresses', 'balances', 'transactions', 'incoming', 'dao', 'expenses'] as const) {
+    for (const report of ['projects', 'addresses', 'balances', 'transactions', 'incoming', 'funding', 'dao', 'expenses'] as const) {
       const { csv } = app.exports.report(report, { projectId: b })
       expect(csv).not.toContain('Secret Lab')
       expect(csv).not.toContain(lab)

@@ -1,6 +1,7 @@
-import type { AddressData, AppState, CardDesign, IdentityCandidate, NameCheck, Network, ProjectData, ProposalData, SendPreview, Settings, TreasuryData, TxNoteData } from './types'
+import type { AddressData, AppState, CardDesign, FundingSourceData, IdentityCandidate, NameCheck, Network, ProjectData, SendPreview, Settings, TreasuryData, TxNoteData } from './types'
+import type { FundingType } from './funding'
 
-export type Report = 'projects' | 'addresses' | 'balances' | 'transactions' | 'incoming' | 'dao' | 'expenses'
+export type Report = 'projects' | 'addresses' | 'balances' | 'transactions' | 'incoming' | 'funding' | 'dao' | 'expenses'
 
 export interface CoinSource {
   /** null in the list is the treasury reserve */
@@ -77,7 +78,8 @@ export interface Api {
   'project.update': (input: { id: string } & Pick<ProjectData, 'name' | 'description' | 'website' | 'archived'>) => void
   'address.create': (input: Pick<AddressData, 'projectId' | 'purpose' | 'label' | 'description'>) => string
   'address.update': (input: { id: string } & Pick<AddressData, 'label' | 'purpose' | 'description' | 'archived'>) => void
-  'proposal.save': (input: { id: string | null } & Omit<ProposalData, 'createdAt'>) => string
+  /** The id is null for a new source */
+  'funding.save': (input: { id: string | null, type: FundingType } & Omit<FundingSourceData, 'createdAt' | 'type'>) => string
   /** The id is null for a new contact. A changed address makes another record */
   'contact.save': (input: { id: string | null, name: string, address: string, note: string }) => string
   'contact.remove': (input: { id: string }) => void

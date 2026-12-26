@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import type { AddressView } from '../../../shared/types'
 import { ExportButtons } from '../ExportButtons'
-import { AddressChunks, Badge, Card, Copy, Empty, Field, FormModal, Modal, Money, ProjectSelect, PurposeInput, Qr } from '../components'
+import { AddressChunks, Badge, Card, Copy, Empty, Field, FormModal, Modal, Money, OpenRow, ProjectSelect, PurposeInput, Qr, ScopeSelect } from '../components'
 import { Icon } from '../icons'
-import { call, projectName, RESERVE_NAME, short, useTreasury } from '../lib'
+import { call, projectName, short, useTreasury } from '../lib'
 
 export function Addresses () {
   const view = useTreasury()
@@ -13,9 +13,7 @@ export function Addresses () {
   return (
     <>
       <AddressTable withProject addresses={view.addresses.filter(address => scope === 'all' || (address.projectId ?? '') === scope)} onCreate={() => setCreating(true)} filter={
-        <select aria-label='Project' value={scope} onChange={event => setScope(event.target.value)}>
-          <option value='all'>All projects</option>{view.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}<option value=''>{RESERVE_NAME}</option>
-        </select>
+        <ScopeSelect value={scope} onChange={setScope} />
       } />
       {creating && <AddressModal projectId={scope === 'all' || scope === '' ? null : scope} onClose={() => setCreating(false)} />}
     </>
@@ -24,6 +22,7 @@ export function Addresses () {
 
 export function AddressTable (props: { addresses: AddressView[], withProject?: boolean, filter?: React.ReactNode, onCreate: () => void }) {
   const view = useTreasury()
+  const { symbol } = view.asset
   const [search, setSearch] = useState('')
   const [hidden, setHidden] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
@@ -42,18 +41,18 @@ export function AddressTable (props: { addresses: AddressView[], withProject?: b
       </div>
       <Card className='flush'>
         {visible.length === 0
-          ? <Empty title={listed.length === 0 ? 'No addresses yet' : 'Nothing found'}>{listed.length === 0 ? 'Give every source of money its own address: donations, a proposal, a client. Then the history explains itself.' : 'Try a part of the label or of the address.'}</Empty>
+          ? <Empty title={listed.length === 0 ? 'No addresses yet' : 'Nothing found'}>{listed.length === 0 ? 'Give every source of money its own address: donations, a grant, a client. Then the history explains itself.' : 'Try a part of the label or of the address.'}</Empty>
           : (
             <table className='addresses'>
-              <thead><tr><th>Label</th>{props.withProject === true && <th className='place'>Project</th>}<th>Address</th><th className='right'>Balance, DASH</th></tr></thead>
+              <thead><tr><th>Label</th>{props.withProject === true && <th className='place'>Project</th>}<th>Address</th><th className='right'>Balance, {symbol}</th></tr></thead>
               <tbody>
                 {visible.map(address => (
-                  <tr key={address.id} className='clickable' tabIndex={0} onClick={() => setSelected(address.id)} onKeyDown={event => { if (event.key === 'Enter' && event.target === event.currentTarget) { setSelected(address.id) } }}>
+                  <OpenRow key={address.id} onOpen={() => setSelected(address.id)}>
                     <td><span className='row'><strong>{address.label}</strong>{address.archived && <Badge>Archived</Badge>}{address.conflict && <Badge tone='bad'>Conflict</Badge>}</span>{address.branch === 0 && <small>{address.purpose}</small>}</td>
                     {props.withProject === true && <td className='soft place'>{projectName(view, address.projectId)}</td>}
                     <td><span className='row tight'><span className='mono soft' title={address.address}>{short(address.address)}</span><Copy value={address.address} /></span></td>
                     <td className='right'><Money value={address.balance} pad /></td>
-                  </tr>
+                  </OpenRow>
                 ))}
               </tbody>
             </table>
@@ -66,6 +65,7 @@ export function AddressTable (props: { addresses: AddressView[], withProject?: b
 
 function AddressDetails (props: { address: AddressView, onClose: () => void }) {
   const view = useTreasury()
+  const { symbol } = view.asset
   const { address } = props
   const [editing, setEditing] = useState(false)
 
@@ -81,7 +81,7 @@ function AddressDetails (props: { address: AddressView, onClose: () => void }) {
         <div className='row'><Copy value={address.address} label='Copy address' className='' />{address.branch === 0 && !view.readOnly && <button type='button' disabled={!view.recovery.complete} onClick={() => setEditing(true)}>Edit</button>}</div>
       </div>
       <dl className='facts'>
-        <dt>Balance</dt><dd><Money value={address.balance} /> DASH{address.dust > 0n && <div className='muted fine'>And <Money value={address.dust} /> of dust, set aside</div>}</dd>
+        <dt>Balance</dt><dd><Money value={address.balance} /> {symbol}{address.dust > 0n && <div className='muted fine'>And <Money value={address.dust} /> of dust, set aside</div>}</dd>
         <dt>Project</dt><dd>{projectName(view, address.projectId)}</dd>
         <dt>Purpose</dt><dd>{address.purpose}</dd>
         {address.description !== '' && <><dt>Description</dt><dd className='wrap'>{address.description}</dd></>}

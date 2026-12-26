@@ -6,7 +6,7 @@ import { ago, call, formatTime, plural, projectName, readAmount, short, useActio
 
 type Dialog = 'register' | 'topUp' | 'find' | 'contract' | 'registerContract' | 'synchronize' | null
 
-const KINDS = { treasury: 'Treasury', project: 'Project', address: 'Address', proposal: 'DAO proposal', txNote: 'Note of a transaction', contact: 'Contact' }
+const KINDS = { treasury: 'Treasury', project: 'Project', address: 'Address', proposal: 'Funding source', txNote: 'Note of a transaction', contact: 'Contact' }
 /** Measured on testnet, see docs/ARCHITECTURE.md */
 const RECORD_CREDITS = 40_000_000n
 const LOCK_STATUS = { signed: 'Signed, not sent', broadcast: 'Waiting for the network lock', proved: 'Locked, not credited yet', done: 'Done' }
@@ -30,7 +30,7 @@ export function Platform () {
           <button className='primary' disabled={action.busy || !ready || publishable === 0 || !view.recovery.complete} onClick={() => setDialog('synchronize')}>Publish</button>
         </>
       }>
-        <p className='soft'>{platform.pending.length > 0 ? 'Until they are published, the recovery phrase alone does not bring them back.' : platform.initialized ? 'The recovery phrase alone brings back all projects, labels, notes and proposals.' : 'Projects, labels, notes and proposals are kept only on this computer.'} They are encrypted here before publishing. The number of records, their approximate size and the time of every change stay public.</p>
+        <p className='soft'>{platform.pending.length > 0 ? 'Until they are published, the recovery phrase alone does not bring them back.' : platform.initialized ? 'The recovery phrase alone brings back all projects, labels, notes and funding sources.' : 'Projects, labels, notes and funding sources are kept only on this computer.'} They are encrypted here before publishing. The number of records, their approximate size and the time of every change stay public.</p>
         {!ready && platform.pending.length > 0 && <Notice tone='info'>{platform.identityId == null ? 'Create an identity below, it is needed for publishing.' : `No Data Contract is known for ${view.network}, publishing is not possible yet.`}</Notice>}
         {platform.pending.length > 0 && (
           <table>

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import { CATEGORIES, PURPOSES } from '../../shared/constants'
-import { formatDash } from '../../shared/money'
+import { FUNDING_TYPES, type FundingType } from '../../shared/funding'
+import { formatUnits } from '../../shared/money'
 import type { LedgerEntry, ScopeTotals, TreasuryView } from '../../shared/types'
 import { Glyph, Icon, type IconName } from './icons'
 import { type Action, ago, call, formatClock, formatDay, inUsd, type KnownAddress, knownAddress, lookalikeOf, projectName, RESERVE_NAME, short, shortDash, splitDash, useAction, useTreasury } from './lib'
@@ -20,6 +21,7 @@ export function Card (props: { title?: ReactNode, actions?: ReactNode, children:
 /** `pad` keeps the decimal points of a column in line, the empty digits are only hinted */
 export function Money (props: { value: bigint, sign?: boolean, pad?: boolean, className?: string }) {
   const { value } = props
+  const { asset } = useTreasury()
   const { whole, fraction, zeros } = splitDash(value)
 
   if (value === 0n) {
@@ -27,17 +29,20 @@ export function Money (props: { value: bigint, sign?: boolean, pad?: boolean, cl
   }
 
   return (
-    <span className={`money ${props.className ?? ''}`} title={`${formatDash(value)} DASH`}>
+    <span className={`money ${props.className ?? ''}`} title={`${formatUnits(value, asset.decimals)} ${asset.symbol}`}>
       {value < 0n ? '−' : props.sign === true ? '+' : ''}{whole}<span className='fraction'>.{fraction}</span>{props.pad === true && zeros !== '' && <span className='zeros' aria-hidden='true'>{zeros}</span>}
     </span>
   )
 }
 
+/** The rest of what was received needs no line of its own */
+const NAMED_FUNDING: FundingType[] = ['dao', 'grant', 'donation', 'investment', 'client']
+
 /** Only what happened is shown, a row of zeros says nothing */
 export function Totals (props: { totals: ScopeTotals, transfers?: boolean }) {
   const { totals } = props
   const values: Array<[string, bigint]> = [
-    ['Received', totals.received], ['From DAO proposals', totals.receivedDao], ['Donations', totals.receivedDonations], ['Sent', totals.sent], ['Network fees', totals.fees], ['Dust set aside', totals.dust],
+    ['Received', totals.received], ...NAMED_FUNDING.map((type): [string, bigint] => [FUNDING_TYPES[type], totals.receivedBy[type]]), ['Sent', totals.sent], ['Network fees', totals.fees], ['Dust set aside', totals.dust],
     ...(props.transfers === true ? [['Moved in', totals.transfersIn], ['Moved out', totals.transfersOut]] as Array<[string, bigint]> : [])
   ]
   const shown = values.filter(([, value]) => value !== 0n)
@@ -132,7 +137,7 @@ export function PasswordField (props: { label?: string, hint?: ReactNode, tone?:
 
 /** The PIN when it works for this amount, otherwise the master password with the reason */
 export function SecretField (props: { value: string, onChange: (value: string) => void, spend?: bigint, hint?: ReactNode, autoFocus?: boolean }) {
-  const { pin } = useTreasury()
+  const { pin, asset } = useTreasury()
   const [password, setPassword] = useState(false)
   const above = pin.left != null && (props.spend ?? 0n) > pin.left
   const usePin = pin.ready && !above && !password
@@ -142,7 +147,7 @@ export function SecretField (props: { value: string, onChange: (value: string) =
   useLayoutEffect(() => { onChange('') }, [usePin]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!usePin) {
-    const reason = !pin.enabled || password ? props.hint : !pin.ready ? 'Once, then the PIN works until the lock' : `Above the limit of the PIN, ${shortDash(pin.left ?? 0n)} DASH left. The master password starts it again`
+    const reason = !pin.enabled || password ? props.hint : !pin.ready ? 'Once, then the PIN works until the lock' : `Above the limit of the PIN, ${shortDash(pin.left ?? 0n)} ${asset.symbol} left. The master password starts it again`
 
     return <PasswordField key='password' value={props.value} onChange={onChange} autoFocus={props.autoFocus} hint={reason} />
   }
@@ -252,7 +257,7 @@ export function Copy (props: { value: string, label?: string, className?: string
 /** What the coins are worth. Coins of testnet are worth nothing, and that has to be said */
 export function Worth (props: { value: bigint, rate?: boolean }) {
   const view = useTreasury()
-  const { price } = view
+  const { price, asset } = view
 
   if (price == null) {
     return null
@@ -262,8 +267,8 @@ export function Worth (props: { value: bigint, rate?: boolean }) {
 
   return (
     <div className='worth'>
-      <span>≈ {inUsd(props.value, price)}{view.network === 'testnet' && <span className='muted'> if it were real DASH</span>}</span>
-      {props.rate === true && <span className='muted' title={`CoinGecko, ${ago(price.time)}`}>1 DASH = {inUsd(100_000_000n, price)}{change != null && <span className={change < 0 ? 'down' : 'up'}> {change < 0 ? '−' : '+'}{Math.abs(change).toFixed(1)}%</span>}</span>}
+      <span>≈ {inUsd(props.value, price)}{view.network === 'testnet' && <span className='muted'> if it were real {asset.symbol}</span>}</span>
+      {props.rate === true && <span className='muted' title={`CoinGecko, ${ago(price.time)}`}>1 {asset.symbol} = {inUsd(10n ** BigInt(asset.decimals), price)}{change != null && <span className={change < 0 ? 'down' : 'up'}> {change < 0 ? '−' : '+'}{Math.abs(change).toFixed(1)}%</span>}</span>}
     </div>
   )
 }
@@ -318,12 +323,28 @@ function Suggested (props: { label: string, hint?: string, value: string, option
   )
 }
 
+/** The value is `all`, the id of a project, or empty for the reserve */
+export function ScopeSelect (props: { value: string, onChange: (value: string) => void, all?: string }) {
+  const view = useTreasury()
+
+  return (
+    <select aria-label='Project' className={props.all != null ? 'wide' : undefined} value={props.value} onChange={event => props.onChange(event.target.value)}>
+      <option value='all'>{props.all ?? 'All projects'}</option>{view.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}<option value=''>{RESERVE_NAME}</option>
+    </select>
+  )
+}
+
+/** A row of a table that opens its details, with the mouse or with Enter */
+export function OpenRow (props: { onOpen: () => void, children: ReactNode }) {
+  return <tr className='clickable' tabIndex={0} onClick={props.onOpen} onKeyDown={event => { if (event.key === 'Enter' && event.target === event.currentTarget) { props.onOpen() } }}>{props.children}</tr>
+}
+
 export const PurposeInput = (props: { value: string, onChange: (value: string) => void }) => <Suggested label='Purpose' hint='Pick one or type your own' options={PURPOSES} {...props} />
 export const CategoryInput = (props: { value: string, onChange: (value: string) => void }) => <Suggested label='Category' options={CATEGORIES} {...props} />
 
 export function ProjectSelect (props: { value: string | null, onChange: (value: string | null) => void, label?: string, balances?: boolean }) {
   const view = useTreasury()
-  const balance = (value: bigint): string => props.balances === true ? ` · ${shortDash(value)} DASH` : ''
+  const balance = (value: bigint): string => props.balances === true ? ` · ${shortDash(value)} ${view.asset.symbol}` : ''
 
   return (
     <Field label={props.label ?? 'Project'}>
@@ -356,6 +377,8 @@ function recipient (view: TreasuryView, entry: LedgerEntry): string {
   return entry.direction !== 'outgoing' || first?.address == null ? '' : ` · to ${known?.name ?? short(first.address, 6)}${rest.length > 0 ? ` and ${rest.length} more` : ''}`
 }
 
+const FUNDING_BADGES: Record<FundingType, string> = { dao: 'DAO', grant: 'Grant', donation: 'Donation', investment: 'Investment', client: 'Client', internal: 'Internal', other: 'Other' }
+
 export function DirectionIcon (props: { entry: LedgerEntry }) {
   return <span className={`direction ${props.entry.direction}`}><Icon name={DIRECTION_ICONS[props.entry.direction]} size={16} /></span>
 }
@@ -379,7 +402,7 @@ export function TransactionList (props: { entries: LedgerEntry[], onSelect: (ent
           first && <div className='day' key={`${day}-${index}`}>{day}</div>,
           <button key={entry.txid} type='button' className='entry' onClick={() => props.onSelect(entry)}>
             <DirectionIcon entry={entry} />
-            <span><span className='title'><span className='ellipsis'>{entryTitle(entry)}</span>{entry.dust && <Badge>Dust</Badge>}{entry.source === 'dao' && !entry.dust && <Badge tone='info'>DAO</Badge>}{!isFinal(entry) && <Confirmations entry={entry} />}</span><small className='ellipsis'>{entry.time != null ? formatClock(entry.time) : 'Now'}{recipient(view, entry)}{props.compact === true ? ` · ${place}` : entry.note !== '' && entry.category !== '' ? ` · ${entry.category}` : ''}</small></span>
+            <span><span className='title'><span className='ellipsis'>{entryTitle(entry)}</span>{entry.dust && <Badge>Dust</Badge>}{entry.source != null && entry.source !== 'other' && !entry.dust && <Badge tone='info'>{FUNDING_BADGES[entry.source]}</Badge>}{!isFinal(entry) && <Confirmations entry={entry} />}</span><small className='ellipsis'>{entry.time != null ? formatClock(entry.time) : 'Now'}{recipient(view, entry)}{props.compact === true ? ` · ${place}` : entry.note !== '' && entry.category !== '' ? ` · ${entry.category}` : ''}</small></span>
             <span className='where soft ellipsis'>{props.scoped === true ? <span className='mono muted'>{short(entry.txid, 6)}</span> : place}</span>
             <span><Money value={signedAmount(entry)} pad sign={entry.direction === 'incoming' || props.scoped === true} className={entry.direction} />{entry.uncertainty != null && <span title={entry.uncertainty}> ≈</span>}</span>
           </button>

@@ -20,14 +20,9 @@ export const CONTRACT_SCHEMA_VERSION = 1
 /** BIP44 account of funds that belong to no project */
 export const RESERVE_ACCOUNT = 0
 
-export const PURPOSES = ['Donations', 'DAO Proposal', 'Operating Funds', 'Other'] as const
+export const PURPOSES = ['Donations', 'Grant', 'Investment', 'Client Payments', 'DAO Proposal', 'Operating Funds', 'Other'] as const
 
-export const CATEGORIES = ['Donation', 'DAO funding', 'Operating expense', 'Payroll', 'Infrastructure', 'Other'] as const
-
-export const EXPLORER_TX: Record<Network, string> = {
-  mainnet: 'https://dashscan.io/transactions/',
-  testnet: 'https://testnet.dashscan.io/transactions/'
-}
+export const CATEGORIES = ['Donation', 'Grant', 'Investment', 'Client payment', 'DAO funding', 'Operating expense', 'Payroll', 'Infrastructure', 'Other'] as const
 
 /**
  * Contracts published by Patternity. A contract is found by this registry first,

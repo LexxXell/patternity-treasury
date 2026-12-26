@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { z } from 'zod'
 import type { Api, Channel, Input, Output, Reply } from '../shared/api'
-import { EXPLORER_TX, MAX_CONTACT_NOTE, MAX_DESIGN_LENGTH, MAX_DUST_LIMIT, MAX_LINK_LABEL, MAX_PICTURE_BYTES } from '../shared/constants'
+import { MAX_CONTACT_NOTE, MAX_DESIGN_LENGTH, MAX_DUST_LIMIT, MAX_LINK_LABEL, MAX_PICTURE_BYTES } from '../shared/constants'
+import { FUNDING_TYPES, type FundingType } from '../shared/funding'
 import { CoreController } from './controllers/CoreController'
 import { ExportController } from './controllers/ExportController'
 import { MetadataController } from './controllers/MetadataController'
@@ -100,7 +101,7 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
           return
         }
 
-        await desktop.openExternal(`${EXPLORER_TX[context.requireSession().workspace.network]}${txid.parse(value)}`)
+        await desktop.openExternal(context.chain.explorerUrl(context.requireSession().workspace.network, txid.parse(value)))
       }
     },
 
@@ -209,18 +210,19 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
     'project.update': { schema: z.strictObject({ ...project, id, archived: z.boolean() }), run: async ({ id, ...input }) => await metadata.updateProject(id, input) },
     'address.create': { schema: z.strictObject({ ...address, projectId: id.nullable() }), run: async input => await metadata.createAddress(input) },
     'address.update': { schema: z.strictObject({ ...address, id, archived: z.boolean() }), run: async ({ id, ...input }) => await metadata.updateAddress(id, input) },
-    'proposal.save': {
+    'funding.save': {
       schema: z.strictObject({
         id: id.nullable(),
         projectId: id.nullable(),
         addressId: id.nullable(),
+        type: z.enum(Object.keys(FUNDING_TYPES) as FundingType[]),
         name,
         proposalHash: z.string().trim().toLowerCase().regex(/^([0-9a-f]{64})?$/, 'Proposal hash must have 64 hexadecimal characters'),
         url: website,
         description: text,
         archived: z.boolean()
       }),
-      run: async ({ id, ...input }) => await metadata.saveProposal(id, input)
+      run: async ({ id, ...input }) => await metadata.saveFundingSource(id, input)
     },
     'contact.save': { schema: z.strictObject({ id: id.nullable(), name, address: z.string().trim().min(1, 'Enter the address').max(100), note: z.string().trim().max(MAX_CONTACT_NOTE) }), run: async ({ id, ...input }) => await metadata.saveContact(id, input) },
     'contact.remove': { schema: z.strictObject({ id }), run: async ({ id }) => await metadata.removeContact(id) },

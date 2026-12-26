@@ -52,10 +52,10 @@ async function visit (page: Page, url: string, name: string, expected: { balance
   check(`${name}: the link left the address bar`, !page.url().includes('#'))
   check(`${name}: the link was sent to nobody`, leaked.length === 0, leaked)
 
-  for (const item of ['Overview', 'Projects', 'Transactions', 'Addresses']) {
+  for (const item of ['Overview', 'Projects', 'Wallets', 'Transactions', 'Funding Sources', 'Reports']) {
     await page.getByRole('navigation').getByRole('button', { name: item, exact: true }).click()
     await page.waitForTimeout(150)
-    await page.screenshot({ path: join(output, `${name}-${item.toLowerCase()}.png`) })
+    await page.screenshot({ path: join(output, `${name}-${item.toLowerCase().replace(' ', '-')}.png`) })
     const overflow = await page.evaluate(() => [document.documentElement, document.querySelector('.main')].some(element => element != null && element.scrollWidth > element.clientWidth + 1))
     check(`${name}: ${item} fits the width`, !overflow)
 
@@ -69,7 +69,7 @@ async function visit (page: Page, url: string, name: string, expected: { balance
   await page.locator('.entry').first().click()
   await page.waitForTimeout(300)
   await page.screenshot({ path: join(output, `${name}-transaction.png`) })
-  check(`${name}: nothing can be edited or sent`, await page.locator('dialog textarea, dialog input').count() === 0 && await page.getByRole('button', { name: /^(Send|Receive|New project|New address|Save note)$/ }).count() === 0)
+  check(`${name}: nothing can be edited or sent`, await page.locator('dialog textarea, dialog input').count() === 0 && await page.getByRole('button', { name: /^(Send|Receive|New project|New address|New source|Save note)$/ }).count() === 0)
   check(`${name}: the address of the payment is not cut`, await page.locator('.sides').evaluate(element => element.scrollWidth <= element.clientWidth))
   const stored = await page.evaluate(() => localStorage.length + sessionStorage.length + document.cookie.length)
   check(`${name}: nothing is stored in the browser`, stored === 0, stored)

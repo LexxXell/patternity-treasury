@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { Transaction } from 'dash-core-sdk'
 import type { CoinSource } from '../../shared/api'
 import type { IdentityCandidate } from '../../shared/types'
 import { ACCOUNT_GAP, LOCK_POLL_MS, LOCK_TIMEOUT_MS, MIN_LOCK, XPUB_POOL } from '../constants'
-import { mapLimit } from '../services/CoreService'
+import { mapLimit } from '../blockchains/dash/CoreService'
 import { isOwnerKind } from '../services/MetadataCipher'
 import { IDENTITY_KEYS, type PlatformDocument } from '../services/PlatformService'
 import type { RemoteRecord } from '../services/SyncService'
@@ -134,7 +133,7 @@ export class PlatformController {
 
       if (identity != null) {
         const signer = await this.context.platform.findSigner(this.context.platformSource(network), identity.id,
-          keyIndex => this.context.keys.identityKey(seed, network, identity.index, keyIndex), network)
+          keyIndex => this.context.dash.keys.identityKey(seed, network, identity.index, keyIndex), network)
 
         if (this.context.session === session) {
           session.signer = signer
@@ -146,7 +145,7 @@ export class PlatformController {
     await this.findProjectIdentities(session, password)
 
     if (identity == null) {
-      throw new Error('There is no identity to unlock yet, create or find one on the Platform page')
+      throw new Error('There is no identity to unlock yet, create or find one in Settings, Dash Platform')
     }
   }
 
@@ -159,7 +158,7 @@ export class PlatformController {
 
   private extendAccounts (workspace: Workspace, seed: Uint8Array): void {
     for (let account = workspace.xpubs.length; account < this.highestAccount(workspace) + XPUB_POOL; account++) {
-      workspace.xpubs.push(this.context.keys.accountXpub(seed, workspace.network, account))
+      workspace.xpubs.push(this.context.chain.accountXpub(seed, workspace.network, account))
     }
   }
 
@@ -183,7 +182,7 @@ export class PlatformController {
     }
 
     const hashes = await this.context.withSeed(session, password, async seed => wanted.map(({ data }) =>
-      this.context.platform.publicKeyHash(this.context.keys.identityKey(seed, network, data.accountIndex, 0), network)))
+      this.context.platform.publicKeyHash(this.context.dash.keys.identityKey(seed, network, data.accountIndex, 0), network)))
 
     await mapLimit(wanted, 4, async ({ id }) => {
       const identityId = await source.findIdentity(hashes[wanted.findIndex(project => project.id === id)])
@@ -248,13 +247,12 @@ export class PlatformController {
     const session = this.context.requireSession()
     const { workspace } = session
     const lock = workspace.assetLocks.find(lock => lock.id === id)
-    const source = this.context.coreSource(workspace.network)
 
     if (lock == null || lock.status !== 'signed') {
       throw new Error('Only a funding that was not sent can be discarded')
     }
 
-    if (await source.status(lock.txid) != null || await source.rawTransaction(lock.txid) != null) {
+    if (await this.context.dash.isKnown(workspace.network, lock.txid)) {
       throw new Error('The network already has this transaction, continue the operation instead')
     }
 
@@ -425,22 +423,23 @@ export class PlatformController {
 
     return await this.context.withSeed(session, password, async seed =>
       await this.context.platform.discoverIdentities(this.context.platformSource(network), index =>
-        this.context.platform.publicKeyHash(this.context.keys.identityKey(seed, network, index, 0), network)))
+        this.context.platform.publicKeyHash(this.context.dash.keys.identityKey(seed, network, index, 0), network)))
   }
 
   async createLock (session: Session, input: { password: string, amount: bigint, source: CoinSource }, kind: StoredAssetLock['kind'], index: number, identityId: string | null, projectId: string | null = null): Promise<StoredAssetLock> {
     const { workspace } = session
     const { network } = workspace
-    const fundingPath = this.context.keys.fundingPath(network, kind === 'register' ? 1 : 2, index)
+    const fundingPath = this.context.dash.keys.fundingPath(network, kind === 'register' ? 1 : 2, index)
 
     const lock = await this.context.withSeed(session, input.password, async (seed): Promise<StoredAssetLock> => {
       const { PrivateKeyWASM } = await import('pshenmic-dpp')
-      const publicKey = PrivateKeyWASM.fromBytes(this.context.keys.privateKey(seed, network, fundingPath), network).getPublicKey().bytes()
-      const built = this.core.build(workspace, input.source, this.context.transactions.assetLockOutputs(this.context.keys.publicKeyAddress(publicKey, network), input.amount))
+      const publicKey = PrivateKeyWASM.fromBytes(this.context.dash.keys.privateKey(seed, network, fundingPath), network).getPublicKey().bytes()
+      const creditAddress = this.context.dash.keys.publicKeyAddress(publicKey, network)
+      const built = this.core.build(workspace, input.source, (coins, changeFor) => this.context.dash.draftAssetLock(creditAddress, input.amount, coins, changeFor))
 
-      await this.context.transactions.verifyInputs(this.context.coreSource(network), built.inputs)
+      await this.context.dash.verifyInputs(network, built.inputs)
       const keys = this.core.signingKeys(workspace, seed, built.inputs)
-      this.context.transactions.sign(built.transaction, keys, network)
+      const signed = this.context.dash.sign(network, built, keys)
       keys.forEach(key => key.fill(0))
 
       this.core.takeChange(workspace, built.issued)
@@ -453,8 +452,8 @@ export class PlatformController {
         identityId,
         projectId,
         amount: input.amount,
-        txid: built.transaction.hash(),
-        txHex: built.transaction.hex(),
+        txid: signed.txid,
+        txHex: signed.hex,
         inputs: built.inputs.map(utxo => `${utxo.txid}:${utxo.vout}`),
         status: 'signed',
         proof: null,
@@ -492,7 +491,7 @@ export class PlatformController {
 
       const { proof } = lock
       const identityId = await this.context.withSeed(session, password, async seed => {
-        const fundingKey = this.context.keys.privateKey(seed, network, lock.fundingPath)
+        const fundingKey = this.context.dash.keys.privateKey(seed, network, lock.fundingPath)
 
         if (lock.kind === 'topUp' && lock.identityId != null) {
           try {
@@ -507,7 +506,7 @@ export class PlatformController {
           return lock.identityId
         }
 
-        const keys = IDENTITY_KEYS.map(({ id }) => this.context.keys.identityKey(seed, network, lock.identityIndex, id))
+        const keys = IDENTITY_KEYS.map(({ id }) => this.context.dash.keys.identityKey(seed, network, lock.identityIndex, id))
         // An earlier attempt may have succeeded without a response
         const registered = await platform.findIdentity(this.context.platform.publicKeyHash(keys[0], network))
 
@@ -541,25 +540,23 @@ export class PlatformController {
   }
 
   private async broadcastLock (workspace: Workspace, lock: StoredAssetLock): Promise<void> {
-    const source = this.context.coreSource(workspace.network)
-
     try {
-      await source.broadcast(Transaction.fromHex(lock.txHex))
+      await this.context.dash.broadcast(workspace.network, lock.txHex)
     } catch (error) {
-      if (await source.status(lock.txid) == null && await source.rawTransaction(lock.txid) == null) {
+      if (!await this.context.dash.isKnown(workspace.network, lock.txid)) {
         throw error
       }
     }
   }
 
   private async waitForProof (workspace: Workspace, lock: StoredAssetLock, chainOnly: boolean): Promise<StoredProof> {
-    const source = this.context.coreSource(workspace.network)
+    const source = this.context.dash.source(workspace.network)
     const deadline = Date.now() + this.lockTiming.timeout
 
     while (Date.now() < deadline) {
       const status = await source.status(lock.txid).catch(() => null)
 
-      if (!chainOnly && status?.instantLock != null && this.context.core.parseInstantLock(status.instantLock, lock.txid) != null) {
+      if (!chainOnly && status?.instantLock != null && this.context.dash.core.parseInstantLock(status.instantLock, lock.txid) != null) {
         return { type: 'instantLock', instantLock: status.instantLock, transaction: lock.txHex }
       }
 

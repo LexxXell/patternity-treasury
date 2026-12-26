@@ -5,6 +5,14 @@ released as packages.
 
 ## Unreleased
 
+- **Funding sources** replace DAO proposals: Dash DAO Proposal, External Grant, Donations, Investments, Client Payments, Internal Funding, Other. A project can have several, each shows what its address received. Existing proposals keep their hashes, links and addresses, nothing is published again.
+- **New navigation:** Overview, Projects, Wallets, Transactions, Funding Sources, Reports, Settings. Addresses and contacts are under Wallets, Dash Platform is under Settings. The viewer has the same pages without Settings.
+- Totals name grants, investments and client payments. The CSV of balances has three more columns at the end, and there is a report of funding sources.
+- Changed: a payment to the address of a DAO proposal counts as DAO funding also when the purpose of the address says something else.
+- Everything specific to Dash Core is behind one interface, so that other blockchains can be added. Dash is still the only one.
+- **Contacts:** recipients with names, encrypted with a key that no link has. A warning for an address that only looks like a known one.
+- The value in US dollars next to the balances, from CoinGecko. It can be turned off.
+- A moving background that rests when the window is not active or motion is reduced in the system.
 - **Sharing (trial, testnet only).** Settings → Sharing opens the treasury for reading in a browser or on a phone, at https://tv.patternity.dev: balances, projects, history and CSV, without the possibility to pay.
   - Private links of 22 characters, one for each person, closed one by one.
   - A public mode with one permanent link of 11 characters, off by default.

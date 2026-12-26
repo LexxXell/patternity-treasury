@@ -6,6 +6,7 @@ import { DashPlatformSDK } from 'dash-platform-sdk'
 import { KeyPairController } from 'dash-platform-sdk/src/keyPair/index.js'
 import { formatDash, parseDash } from '../src/shared/money'
 import schema from '../src/shared/treasuryContract.json'
+import { DashKeyService } from '../src/main/blockchains/dash/DashKeyService'
 import { KeyService } from '../src/main/services/KeyService'
 import { MetadataCipher, type PayloadContext } from '../src/main/services/MetadataCipher'
 import { ndkDescriptor, NdkService } from '../src/main/services/NdkService'
@@ -14,6 +15,7 @@ import { VaultService } from '../src/main/services/VaultService'
 import { CONTRACT, MNEMONIC, PASSWORD } from './fakes'
 
 const keys = new KeyService()
+const dashKeys = new DashKeyService()
 const ndk = new NdkService()
 const seed = keys.mnemonicToSeed(MNEMONIC, '')
 const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex')
@@ -25,22 +27,22 @@ describe('Core derivation', () => {
 
   // The well known first Dash address of this phrase, the same in every BIP44 wallet
   test('matches the standard Dash BIP44 path', () => {
-    expect(keys.addressPath('mainnet', 0, 0, 0)).toBe("m/44'/5'/0'/0/0")
-    expect(keys.deriveAddress(keys.accountXpub(seed, 'mainnet', 0), 'mainnet', 0, 0)).toBe('XoJA8qE3N2Y3jMLEtZ3vcN42qseZ8LvFf5')
+    expect(dashKeys.addressPath('mainnet', 0, 0, 0)).toBe("m/44'/5'/0'/0/0")
+    expect(dashKeys.deriveAddress(dashKeys.accountXpub(seed, 'mainnet', 0), 'mainnet', 0, 0)).toBe('XoJA8qE3N2Y3jMLEtZ3vcN42qseZ8LvFf5')
   })
 
   test('public and private derivation give the same address as the SDK', async () => {
     const sdk = new KeyPairController()
 
     for (const [account, branch, index] of [[0, 0, 0], [3, 1, 7]] as const) {
-      const node = await sdk.derivePath(sdk.seedToHdKey(seed, 'testnet'), keys.addressPath('testnet', account, branch, index))
-      expect(keys.deriveAddress(keys.accountXpub(seed, 'testnet', account), 'testnet', branch, index)).toBe(sdk.p2pkhAddress(node.publicKey as Uint8Array, 'testnet'))
+      const node = await sdk.derivePath(sdk.seedToHdKey(seed, 'testnet'), dashKeys.addressPath('testnet', account, branch, index))
+      expect(dashKeys.deriveAddress(dashKeys.accountXpub(seed, 'testnet', account), 'testnet', branch, index)).toBe(sdk.p2pkhAddress(node.publicKey as Uint8Array, 'testnet'))
     }
   })
 
   test('identity keys use the path of the SDK', () => {
     const sdk = new KeyPairController()
-    expect(hex(keys.identityKey(seed, 'testnet', 2, 1))).toBe(hex(sdk.deriveIdentityPrivateKey(sdk.seedToHdKey(seed, 'testnet'), 2, 1, 'testnet').privateKey as Uint8Array))
+    expect(hex(dashKeys.identityKey(seed, 'testnet', 2, 1))).toBe(hex(sdk.deriveIdentityPrivateKey(sdk.seedToHdKey(seed, 'testnet'), 2, 1, 'testnet').privateKey as Uint8Array))
   })
 
   test('a leading "-" skips only the checksum', () => {
@@ -57,7 +59,7 @@ describe('Core derivation', () => {
   test('rejects an invalid phrase and an address of another network', () => {
     expect(() => keys.normalizeMnemonic(MNEMONIC.replace('about', 'abandon'))).toThrow(/not valid/)
     expect(keys.normalizeMnemonic(`  ${MNEMONIC.toUpperCase().replaceAll(' ', '\n ')} `)).toBe(MNEMONIC)
-    expect(() => keys.classifyAddress('XoJA8qE3N2Y3jMLEtZ3vcN42qseZ8LvFf5', 'testnet')).toThrow(/testnet/)
+    expect(() => dashKeys.classifyAddress('XoJA8qE3N2Y3jMLEtZ3vcN42qseZ8LvFf5', 'testnet')).toThrow(/testnet/)
   })
 })
 
@@ -98,10 +100,10 @@ describe('NDK', () => {
       ndk.deriveKey(seed, 'record-index', 'mainnet'),
       ndk.deriveKey(seed, 'backup-encryption', 'mainnet'),
       ndk.deriveKey(seed, 'share-management', 'mainnet'),
-      keys.identityKey(seed, 'mainnet', 0, 0),
-      keys.identityKey(seed, 'mainnet', 0, 2),
-      keys.privateKey(seed, 'mainnet', "m/44'/5'/0'/0/0"),
-      keys.privateKey(seed, 'mainnet', keys.fundingPath('mainnet', 1, 0))
+      dashKeys.identityKey(seed, 'mainnet', 0, 0),
+      dashKeys.identityKey(seed, 'mainnet', 0, 2),
+      dashKeys.privateKey(seed, 'mainnet', "m/44'/5'/0'/0/0"),
+      dashKeys.privateKey(seed, 'mainnet', dashKeys.fundingPath('mainnet', 1, 0))
     ].map(hex)
     expect(new Set(all).size).toBe(all.length)
     expect(hex(ndk.deriveKey(seed, 'metadata-encryption', 'mainnet'))).toBe(all[0])

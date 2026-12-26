@@ -1,5 +1,4 @@
 import type { Bridge, Channel, Input, Reply } from '../shared/api'
-import { EXPLORER_TX } from '../shared/constants'
 import { CoreController } from '../main/controllers/CoreController'
 import { ExportController } from '../main/controllers/ExportController'
 import { PlatformController } from '../main/controllers/PlatformController'
@@ -46,7 +45,7 @@ export async function connect (link: string, onClose: () => void, onStep: (text:
     'platform.pull': async () => await platform.pull(),
     'treasury.close': onClose,
     'app.openLink': ({ kind, value }) => {
-      const url = kind === 'transaction' ? `${EXPLORER_TX[workspace.network]}${encodeURIComponent(value)}` : value
+      const url = kind === 'transaction' ? context.chain.explorerUrl(workspace.network, value) : value
 
       if (!url.startsWith('https://')) {
         throw new Error('Only https links can be opened')

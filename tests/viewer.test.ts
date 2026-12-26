@@ -53,7 +53,7 @@ describe('View link', () => {
     // Compressed public points, an extended private key would start with 0
     expect(link.accounts.every(({ publicKey }) => publicKey[0] === 2 || publicKey[0] === 3)).toBe(true)
     const seed = app.context.keys.mnemonicToSeed(MNEMONIC, '')
-    const secrets = link.accounts.map(({ account }) => Buffer.from(app.context.keys.privateKey(seed, 'testnet', `m/44'/1'/${account}'`)).toString('hex'))
+    const secrets = link.accounts.map(({ account }) => Buffer.from(app.context.dash.keys.privateKey(seed, 'testnet', `m/44'/1'/${account}'`)).toString('hex'))
     const text = JSON.stringify(link, (_, value) => value instanceof Uint8Array ? Buffer.from(value).toString('hex') : value)
     expect(secrets.some(secret => text.includes(secret))).toBe(false)
   })

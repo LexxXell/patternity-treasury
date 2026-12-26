@@ -20,8 +20,8 @@ export function RecipientField (props: { value: string, onChange: (value: string
   const contacts = view.contacts.filter(matches)
   const visible = open != null && targets.length + contacts.length > 0
   const addressesOf = (projectId: string | null): AddressView[] => view.addresses.filter(address => address.projectId === projectId && address.branch === 0 && !address.archived)
-  // A transfer to the address of a proposal would look like its funding
-  const usual = (projectId: string | null): AddressView | undefined => addressesOf(projectId).find(({ id, purpose }) => purpose !== 'DAO Proposal' && !view.proposals.some(({ addressId }) => addressId === id))
+  // A transfer to the address of a funding source would look like its money
+  const usual = (projectId: string | null): AddressView | undefined => addressesOf(projectId).find(({ id, purpose }) => purpose !== 'DAO Proposal' && !view.fundingSources.some(({ addressId }) => addressId === id))
   const pays = (projectId: string | null): boolean => payingIds.length === 1 && payingIds[0] === projectId
   const others = own != null && own.branch === 0 ? addressesOf(own.projectId) : []
 

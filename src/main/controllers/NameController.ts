@@ -100,7 +100,7 @@ export class NameController {
     await this.context.persist(session)
 
     const signer = await this.context.withSeed(session, password, async seed =>
-      await this.context.platform.findSigner(source, identityId, keyIndex => this.context.keys.identityKey(seed, workspace.network, accountIndex, keyIndex), workspace.network))
+      await this.context.platform.findSigner(source, identityId, keyIndex => this.context.dash.keys.identityKey(seed, workspace.network, accountIndex, keyIndex), workspace.network))
 
     try {
       let nonce = await source.contractNonce(identityId, DPNS_CONTRACT_ID)

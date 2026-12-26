@@ -27,7 +27,7 @@ export const RECORD_SCHEMAS: Record<RecordKind, z.ZodType> = {
     archived: z.boolean(),
     createdAt: time
   }),
-  proposal: z.looseObject({ projectId: reference, addressId: reference, name: text, proposalHash: text, url: text, description: text, archived: z.boolean(), createdAt: time }),
+  proposal: z.looseObject({ projectId: reference, addressId: reference, type: text.optional(), name: text, proposalHash: text, url: text, description: text, archived: z.boolean(), createdAt: time }),
   txNote: z.looseObject({ txid: text, note: text, category: text, projectId: reference }),
   contact: z.looseObject({ address: text, name: text, note: text, createdAt: time, deleted: z.boolean().optional() })
 }

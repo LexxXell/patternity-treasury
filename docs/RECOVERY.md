@@ -9,7 +9,7 @@
 3. The search on Platform starts by itself. If it could not finish, **Finish the recovery**
    asks for the master password and repeats it.
 
-The identity, contract, projects, addresses, proposals and notes come from
+The identity, contract, projects, addresses, funding sources, contacts and notes come from
 Platform, the balances and history from the chain. Private and public links come back too.
 
 What the phrase alone can not restore:
@@ -29,7 +29,7 @@ Platform has answered or you decide to start with empty metadata.
 | File | Contains | Opens with |
 |---|---|---|
 | Wallet backup | encrypted phrase and all local data | master password of that moment |
-| Metadata backup | projects, addresses, proposals, notes | the same recovery phrase |
+| Metadata backup | projects, addresses, funding sources, contacts, notes | the same recovery phrase |
 | Recovery descriptor | public ids, no secrets | nothing, plain JSON |
 
 Import of a metadata backup only adds absent records.

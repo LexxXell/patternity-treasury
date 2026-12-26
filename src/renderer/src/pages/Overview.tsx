@@ -8,8 +8,9 @@ import type { LedgerEntry } from '../../../shared/types'
 import { call, formatTime, knownAddress, RESERVE_NAME, short, shortDash, useAction, useTreasury } from '../lib'
 import { TransactionModal } from '../TransactionModal'
 
-export function Overview (props: { onPage: (page: Page) => void, onProject: (id: string | null) => void, onReceive: () => void, onNewProject: () => void }) {
+export function Overview (props: { onPage: (page: Page) => void, onPlatform: () => void, onProject: (id: string | null) => void, onReceive: () => void, onNewProject: () => void }) {
   const view = useTreasury()
+  const { symbol } = view.asset
   const [selected, setSelected] = useState<LedgerEntry | null>(null)
   const { totals, core } = view
   const rows = [...view.projects.filter(project => !project.archived || project.totals.balance > 0n).map(({ id, name, totals }) => ({ id: id as string | null, name, balance: totals.balance })), { id: null, name: RESERVE_NAME, balance: view.reserve.balance }]
@@ -24,7 +25,7 @@ export function Overview (props: { onPage: (page: Page) => void, onProject: (id:
         <div className='hero-top'>
           <div>
             <span className='muted'>Total balance</span>
-            <div className='amount'>{core.lastSync == null ? <span className='muted'>…</span> : <><Money value={totals.balance} /><small>DASH</small></>}</div>
+            <div className='amount'>{core.lastSync == null ? <span className='muted'>…</span> : <><Money value={totals.balance} /><small>{symbol}</small></>}</div>
             {core.lastSync != null && <Worth value={totals.balance} rate />}
             {totals.unconfirmed > 0n && <span className='muted fine'>{shortDash(totals.unconfirmed)} of it is not confirmed yet</span>}
           </div>
@@ -54,8 +55,9 @@ export function Overview (props: { onPage: (page: Page) => void, onProject: (id:
 }
 
 /** The way from an empty treasury to one that the phrase alone brings back */
-function Setup (props: { onPage: (page: Page) => void, onReceive: () => void, onNewProject: () => void }) {
+function Setup (props: { onPlatform: () => void, onReceive: () => void, onNewProject: () => void }) {
   const view = useTreasury()
+  const { symbol } = view.asset
   const { platform, projects, totals } = view
 
   if (!view.recovery.complete || platform.initialized) {
@@ -64,9 +66,9 @@ function Setup (props: { onPage: (page: Page) => void, onReceive: () => void, on
 
   const steps = [
     { title: 'Add the first project', text: 'Each project has its own addresses and coins', done: projects.length > 0, action: 'New project', run: props.onNewProject },
-    { title: 'Receive some DASH', text: 'About 0.05 DASH is enough to publish the records', done: totals.received > 0n || totals.balance > 0n, action: 'Receive', run: props.onReceive },
-    { title: 'Create a Platform identity', text: 'It owns the encrypted records and pays for them', done: platform.identityId != null, action: 'Open Platform', run: () => props.onPage('Platform') },
-    { title: 'Publish the records', text: 'After that the phrase alone restores everything', done: false, action: 'Open Platform', run: () => props.onPage('Platform') }
+    { title: `Receive some ${symbol}`, text: 'About 0.05 DASH is enough to publish the records', done: totals.received > 0n || totals.balance > 0n, action: 'Receive', run: props.onReceive },
+    { title: 'Create a Platform identity', text: 'It owns the encrypted records and pays for them', done: platform.identityId != null, action: 'Open Platform', run: props.onPlatform },
+    { title: 'Publish the records', text: 'After that the phrase alone restores everything', done: false, action: 'Open Platform', run: props.onPlatform }
   ]
   const next = steps.findIndex(({ done }) => !done)
 
@@ -87,6 +89,7 @@ function Setup (props: { onPage: (page: Page) => void, onReceive: () => void, on
 
 function UnsettledPayments () {
   const view = useTreasury()
+  const { symbol } = view.asset
   const action = useAction()
   const unsettled = view.sends.filter(send => send.status === 'unknown' || send.status === 'broadcasting')
 
@@ -99,7 +102,7 @@ function UnsettledPayments () {
       <Notice tone='warn'>Do not pay again. The coins are reserved, and resending repeats the same signed transaction, so the recipient can not be paid twice.</Notice>
       {unsettled.map(send => (
         <div className='spread' key={send.id}>
-          <div><strong className='money'>{shortDash(send.amount)} DASH</strong> to <span title={send.recipient}>{knownAddress(view, send.recipient)?.name ?? <span className='mono'>{short(send.recipient)}</span>}</span><div className='muted fine'>{formatTime(send.createdAt)}{send.error != null && ` · ${send.error}`}</div></div>
+          <div><strong className='money'>{shortDash(send.amount)} {symbol}</strong> to <span title={send.recipient}>{knownAddress(view, send.recipient)?.name ?? <span className='mono'>{short(send.recipient)}</span>}</span><div className='muted fine'>{formatTime(send.createdAt)}{send.error != null && ` · ${send.error}`}</div></div>
           <div className='row'>
             <button className='small danger' disabled={action.busy} onClick={() => { void action.run(async () => { await call('send.discard', { id: send.id }); return 'The payment was discarded, its coins are free' }) }}>Discard</button>
             <button className='small' disabled={action.busy} onClick={() => { void action.run(async () => { await call('send.retry', { id: send.id }) }) }}>Check and resend</button>

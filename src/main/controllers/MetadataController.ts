@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto'
 import { RESERVE_ACCOUNT } from '../../shared/constants'
-import type { AddressData, ContactData, LocalRecord, ProjectData, ProposalData, TxNoteData } from '../../shared/types'
+import type { AddressData, ContactData, FundingSourceData, LocalRecord, ProjectData, TxNoteData } from '../../shared/types'
+import type { FundingType } from '../../shared/funding'
 import { isPin } from '../services/VaultService'
 import type { Workspace } from '../services/WorkspaceStore'
 import type { TreasuryContext } from '../TreasuryContext'
 
-/** Projects, addresses, proposals and notes. Every change is local until the synchronization */
+/** Projects, addresses, funding sources, contacts and notes. Every change is local until the synchronization */
 export class MetadataController {
   constructor (private readonly context: TreasuryContext) {}
 
@@ -109,23 +110,23 @@ export class MetadataController {
     await this.context.persist(session)
   }
 
-  saveProposal = async (id: string | null, input: Omit<ProposalData, 'createdAt'>): Promise<string> => {
+  saveFundingSource = async (id: string | null, input: Omit<FundingSourceData, 'createdAt' | 'type'> & { type: FundingType }): Promise<string> => {
     const session = this.context.requireRecovered()
     const { workspace } = session
     this.accountOf(workspace, input.projectId)
 
     if (input.addressId != null && this.context.record(workspace, 'address', input.addressId)?.data.projectId !== input.projectId) {
-      throw new Error('The payout address belongs to another project')
+      throw new Error('The address belongs to another project')
     }
 
     const current = id != null ? this.context.record(workspace, 'proposal', id) : undefined
 
     if (id != null && current == null) {
-      throw new Error('Proposal not found')
+      throw new Error('Funding source not found')
     }
 
     const recordId = id ?? randomBytes(32).toString('hex')
-    this.context.putRecord(workspace, 'proposal', recordId, { ...input, createdAt: current?.data.createdAt ?? Date.now() })
+    this.context.putRecord(workspace, 'proposal', recordId, { ...current?.data, ...input, createdAt: current?.data.createdAt ?? Date.now() })
     await this.context.persist(session)
 
     return recordId
@@ -141,7 +142,7 @@ export class MetadataController {
   saveContact = async (id: string | null, input: Pick<ContactData, 'name' | 'address' | 'note'>): Promise<string> => {
     const session = this.context.requireRecovered()
     const { workspace } = session
-    this.context.keys.classifyAddress(input.address, workspace.network)
+    this.context.chain.assertAddress(input.address, workspace.network)
 
     const own = this.context.owned(workspace).get(input.address)
 
