@@ -1,5 +1,6 @@
-import { CONTRACT_REGISTRY, PIN_ATTEMPTS, RESERVE_ACCOUNT, SHARE_CONTRACT_REGISTRY, VIEWER_URL } from '../shared/constants'
+import { CONTRACT_REGISTRY, DONATION_REGISTRY, PIN_ATTEMPTS, RESERVE_ACCOUNT, SHARE_CONTRACT_REGISTRY, VIEWER_URL } from '../shared/constants'
 import type { AddressData, AddressView, AppState, Branch, CoreTx, FundingSourceView, LocalRecord, Network, PinView, Price, RecordData, RecordDataMap, RecordKind, SharingView, TreasuryData, TreasuryView, Utxo } from '../shared/types'
+import type { DonationConfig } from '../shared/donation'
 import { fundingType, PURPOSE_FUNDING, type FundingType } from '../shared/funding'
 import { encodePublicLink } from '../shared/viewLink'
 import { GAP_LIMIT, SEND_VISIBLE_MS } from './constants'
@@ -34,6 +35,7 @@ export interface ContextOptions {
   priceSource?: PriceSource
   contractRegistry?: Record<Network, string | null>
   shareContracts?: Record<Network, string | null>
+  donations?: Record<Network, DonationConfig | null>
   onChange?: () => void
   /** The viewer keeps nothing, so it brings an empty store */
   store?: WorkspaceStore
@@ -79,6 +81,7 @@ export class TreasuryContext {
   readonly chain: BlockchainAdapter
   readonly contractRegistry: Record<Network, string | null>
   readonly shareContracts: Record<Network, string | null>
+  readonly donations: Record<Network, DonationConfig | null>
   priceSource: PriceSource
   /** Public, the same for every treasury, so it is not stored */
   price: Price | null = null
@@ -97,6 +100,7 @@ export class TreasuryContext {
     this.priceSource = options.priceSource ?? coinGeckoPrice
     this.contractRegistry = options.contractRegistry ?? CONTRACT_REGISTRY
     this.shareContracts = options.shareContracts ?? SHARE_CONTRACT_REGISTRY
+    this.donations = options.donations ?? DONATION_REGISTRY
   }
 
   platformSource (network: Network): PlatformSource {
@@ -453,6 +457,8 @@ export class TreasuryContext {
       projects: projects.map(({ entries: _, ...project }) => project),
       addresses,
       wallets: [{
+        network: workspace.network,
+        canSpend: !this.readOnly,
         asset: this.chain.asset,
         balance: all.totals.balance,
         accounts: [{ id: null, accountIndex: RESERVE_ACCOUNT, totals: reserve.totals }, ...projects].map(({ id, accountIndex, totals }) => ({

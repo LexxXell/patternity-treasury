@@ -1,4 +1,5 @@
 import type { AddressData, AppState, CardDesign, FundingSourceData, IdentityCandidate, NameCheck, Network, ProjectData, SendPreview, Settings, TreasuryData, TxNoteData } from './types'
+import type { DonationRecipient } from './donation'
 import type { FundingType } from './funding'
 
 export type Report = 'projects' | 'addresses' | 'balances' | 'transactions' | 'incoming' | 'funding' | 'dao' | 'expenses'
@@ -92,6 +93,10 @@ export interface Api {
 
   'core.refresh': (input: null) => void
   'send.prepare': (input: { source: CoinSource, recipient: string, amount: bigint, allowMixing: boolean, note: string, category: string }) => SendPreview
+  /** Read from Dash Platform at every call. An error tells why donations are not available */
+  'donation.recipients': (input: null) => DonationRecipient[]
+  /** The address is the one the user saw: when it is not the current one any more, nothing is prepared. Confirmed with send.confirm */
+  'donation.prepare': (input: { projectId: string | null, address: string, amount: bigint }) => SendPreview
   'send.confirm': (input: { id: string, password: string }) => string
   'send.retry': (input: { id: string }) => void
   'send.discard': (input: { id: string }) => void

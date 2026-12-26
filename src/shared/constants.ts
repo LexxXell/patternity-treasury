@@ -1,3 +1,4 @@
+import type { DonationConfig } from './donation'
 import type { Network } from './types'
 
 /** Static page that opens view links. It gets nothing: the access stays after "#", which a browser never sends */
@@ -37,6 +38,15 @@ export const CONTRACT_REGISTRY: Record<Network, string | null> = {
 export const SHARE_CONTRACT_REGISTRY: Record<Network, string | null> = {
   mainnet: null,
   testnet: '5RotA633J3pP5bHZF5jccrA5v2Hc7syLaWpNT94Nv3s7'
+}
+
+/**
+ * The treasury of Patternity that receives voluntary donations.
+ * Without it the application says that donations are not available.
+ */
+export const DONATION_REGISTRY: Record<Network, DonationConfig | null> = {
+  mainnet: null,
+  testnet: null
 }
 
 export const MAX_CONTACT_NOTE = 500

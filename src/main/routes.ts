@@ -5,6 +5,7 @@ import type { Api, Channel, Input, Output, Reply } from '../shared/api'
 import { MAX_CONTACT_NOTE, MAX_DESIGN_LENGTH, MAX_DUST_LIMIT, MAX_LINK_LABEL, MAX_PICTURE_BYTES } from '../shared/constants'
 import { FUNDING_TYPES, type FundingType } from '../shared/funding'
 import { CoreController } from './controllers/CoreController'
+import { DonationController } from './controllers/DonationController'
 import { ExportController } from './controllers/ExportController'
 import { MetadataController } from './controllers/MetadataController'
 import { NameController } from './controllers/NameController'
@@ -67,6 +68,7 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
   const metadata = new MetadataController(context)
   const core = new CoreController(context)
   const platform = new PlatformController(context, core)
+  const donations = new DonationController(context, core)
   const prices = new PriceController(context)
   const names = new NameController(context, platform)
   const reports = new ExportController(context)
@@ -238,6 +240,8 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
       schema: z.strictObject({ source, recipient: z.string().trim().min(1, 'Enter the recipient').max(100), amount, allowMixing: z.boolean(), note: text, category: z.string().trim().max(100) }),
       run: async input => await core.prepareSend(input)
     },
+    'donation.recipients': { schema: nothing, run: async () => await donations.recipients() },
+    'donation.prepare': { schema: z.strictObject({ projectId: id.nullable(), address: z.string().min(1).max(100), amount }), run: async input => await donations.prepare(input) },
     'send.confirm': { schema: z.strictObject({ id, password }), run: async ({ id, password }) => await core.confirmSend(id, password) },
     'send.retry': { schema: z.strictObject({ id }), run: async ({ id }) => await core.retrySend(id) },
     'send.discard': { schema: z.strictObject({ id }), run: async ({ id }) => await core.discardSend(id) },

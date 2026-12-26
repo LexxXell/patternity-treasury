@@ -269,6 +269,9 @@ export interface AccountView {
 }
 
 export interface WalletView {
+  network: Network
+  /** False when there is only the right to look */
+  canSpend: boolean
   asset: Asset
   balance: bigint
   accounts: AccountView[]
