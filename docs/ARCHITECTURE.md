@@ -185,7 +185,10 @@ of creation. The network charges the real price.
 ## Core data
 
 Dashscan, queried by single addresses. An xpub never leaves the main process.
-Payments are broadcast through DAPI. A confirmed history deeper than 100 blocks is
+Payments are broadcast through DAPI. Dashscan shows them some seconds later, not always for both
+sides at once. Until then the balance and the history are its last state plus the payments signed
+here that the network accepted (`LedgerService.withOwn`), and it is asked every 10 seconds. A
+payment that does not appear in 15 minutes becomes unknown and its coins return to the balance. A confirmed history deeper than 100 blocks is
 not requested again.
 
 ---

@@ -401,7 +401,7 @@ export interface TreasuryView {
   projectTransactions: Record<string, LedgerEntry[]>
   sends: SendView[]
   assetLocks: AssetLockView[]
-  core: { lastSync: number | null, lastError: string | null, tip: number | null, warning: string | null }
+  core: { lastSync: number | null, lastError: string | null, tip: number | null, warning: string | null, /** A recent payment is not in the data source yet */ settling: boolean }
   platform: {
     identityId: string | null
     identityIndex: number | null

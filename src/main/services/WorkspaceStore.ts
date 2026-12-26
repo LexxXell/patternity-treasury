@@ -10,6 +10,8 @@ export interface StoredSend {
   id: string
   txid: string
   txHex: string
+  /** Absent in payments of versions that did not keep it */
+  entry?: CoreTx
   inputs: string[]
   recipient: string
   amount: bigint
@@ -30,6 +32,8 @@ export interface StoredAssetLock {
   amount: bigint
   txid: string
   txHex: string
+  /** Absent in payments of versions that did not keep it */
+  entry?: CoreTx
   inputs: string[]
   status: AssetLockStatus
   proof: StoredProof | null

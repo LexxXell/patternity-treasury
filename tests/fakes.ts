@@ -35,6 +35,8 @@ export class FakeChain implements CoreSource {
   /** 'accept' relays, 'lost' relays but the response fails, 'reject' does not relay */
   mode: 'accept' | 'lost' | 'reject' = 'accept'
   requests = 0
+  /** The source has not indexed the transaction for the address yet */
+  lagging: (txid: string, address: string) => boolean = () => false
 
   fund (address: string, amount: bigint, confirmed: boolean = true): string {
     const transaction = new Transaction([], [Output.createP2PKH(amount, address)], this.height + this.txs.length)
@@ -138,14 +140,19 @@ export class FakeChain implements CoreSource {
   }
 
   private history (address: string): CoreTx[] {
-    return this.txs.filter(tx => [...tx.inputs, ...tx.outputs].some(side => side.address === address))
+    return this.txs.filter(tx => !this.lagging(tx.txid, address) && [...tx.inputs, ...tx.outputs].some(side => side.address === address))
   }
 
   private unspent (): Utxo[] {
-    const spent = new Set([...this.raw.values()].flatMap(tx => tx.inputs.map(input => `${input.txId}:${input.vOut}`)))
+    const spenders = new Map([...this.raw].flatMap(([txid, tx]) => tx.inputs.map(input => [`${input.txId}:${input.vOut}`, txid])))
+    const spent = (id: string, address: string): boolean => {
+      const spender = spenders.get(id)
+
+      return spender != null && !this.lagging(spender, address)
+    }
 
     return this.txs.flatMap(tx => tx.outputs
-      .filter(output => output.address != null && !spent.has(`${tx.txid}:${output.index}`))
+      .filter(output => output.address != null && !spent(`${tx.txid}:${output.index}`, output.address) && !this.lagging(tx.txid, output.address))
       .map(output => ({ txid: tx.txid, vout: output.index, address: output.address as string, amount: output.amount, height: tx.height })))
   }
 }

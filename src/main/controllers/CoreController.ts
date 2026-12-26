@@ -224,6 +224,7 @@ export class CoreController {
       id,
       txid: signed.txid,
       txHex: signed.hex,
+      entry: signed.entry,
       inputs: prepared.inputs.map(utxo => `${utxo.txid}:${utxo.vout}`),
       recipient: prepared.recipient,
       amount: prepared.amount,

@@ -30,8 +30,32 @@ export const outpoint = ({ txid, vout }: Pick<Utxo, 'txid' | 'vout'>): string =>
 
 const sum = (values: bigint[]): bigint => values.reduce((total, value) => total + value, 0n)
 
+/** A transaction signed here and accepted by the network, with the coins it spends */
+export interface OwnTransaction {
+  entry: CoreTx
+  inputs: string[]
+}
+
 /** Pure accounting over transactions with inputs and outputs, every amount is an integer of the smallest unit */
 export class LedgerService {
+  /**
+   * A data source needs some seconds to show a payment, and may show it for the recipient
+   * first. What was signed here is known exactly, so it does not wait for the source.
+   */
+  withOwn ({ txs, utxos }: { txs: CoreTx[], utxos: Utxo[] }, own: OwnTransaction[]): { txs: CoreTx[], utxos: Utxo[] } {
+    const spent = new Set(own.flatMap(({ inputs }) => inputs))
+    const seen = new Map(txs.map(tx => [tx.txid, tx]))
+    const listed = new Set(utxos.map(outpoint))
+    // Once it is in a block the source knows better, somebody may have spent the output since
+    const recent = own.map(({ entry }) => entry).filter(({ txid }) => seen.get(txid)?.height == null)
+    const outputs = recent.flatMap(({ txid, outputs }) => outputs.flatMap(({ address, amount, index }) => address != null ? [{ txid, vout: index, address, amount, height: null }] : []))
+
+    return {
+      txs: [...txs, ...recent.filter(({ txid }) => !seen.has(txid))],
+      utxos: [...utxos, ...outputs.filter(output => !listed.has(outpoint(output)))].filter(utxo => !spent.has(outpoint(utxo)))
+    }
+  }
+
   /**
    * Unspent coins below the limit that strangers sent. Spending one together with
    * others would link the addresses of the organization, which is what dust is sent for.

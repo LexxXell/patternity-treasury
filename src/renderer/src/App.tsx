@@ -17,6 +17,8 @@ import { Transactions } from './pages/Transactions'
 import { Wallets } from './pages/Wallets'
 
 const REFRESH_MS = 120_000
+/** Until the data source shows a payment that was just sent */
+const SETTLING_MS = 10_000
 const PAGES: Array<[Page, IconName]> = [['Overview', 'overview'], ['Projects', 'projects'], ['Wallets', 'wallets'], ['Transactions', 'transactions'], ['Funding Sources', 'funding'], ['Reports', 'reports'], ['Settings', 'settings']]
 export type Page = 'Overview' | 'Projects' | 'Wallets' | 'Transactions' | 'Funding Sources' | 'Reports' | 'Settings'
 /** A project, null for the reserve, undefined when no project is open */
@@ -84,6 +86,18 @@ export function App () {
 
     return () => clearInterval(timer)
   }, [openId, sync])
+
+  const settling = state?.open?.core.settling === true
+
+  useEffect(() => {
+    if (!settling) {
+      return
+    }
+
+    const timer = setInterval(() => { void sync() }, SETTLING_MS)
+
+    return () => clearInterval(timer)
+  }, [settling, sync])
 
   // Opening, locking and settings change the state without a stored change
   useEffect(() => {

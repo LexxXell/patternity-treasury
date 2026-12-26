@@ -454,6 +454,7 @@ export class PlatformController {
         amount: input.amount,
         txid: signed.txid,
         txHex: signed.hex,
+        entry: signed.entry,
         inputs: built.inputs.map(utxo => `${utxo.txid}:${utxo.vout}`),
         status: 'signed',
         proof: null,

@@ -36,6 +36,8 @@ export interface Draft {
 export interface SignedTransaction {
   txid: string
   hex: string
+  /** The same transaction as the history will show it, before any data source knows it */
+  entry: CoreTx
 }
 
 /** The address of the change may depend on the chosen coins */

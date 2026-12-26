@@ -1,4 +1,4 @@
-import { Transaction } from 'dash-core-sdk'
+import { Transaction, TransactionType } from 'dash-core-sdk'
 import { DASH } from '../../../shared/assets'
 import type { Branch, Network, Utxo } from '../../../shared/types'
 import type { BlockchainAdapter, ChangeFor, Draft, ScanRequest, ScanResult, SignedTransaction } from '../BlockchainAdapter'
@@ -84,7 +84,22 @@ export class DashAdapter implements BlockchainAdapter {
     const { transaction } = draft as DashDraft
     this.transactions.sign(transaction, privateKeys, network)
 
-    return { txid: transaction.hash(), hex: transaction.hex() }
+    const txid = transaction.hash()
+
+    return {
+      txid,
+      hex: transaction.hex(),
+      entry: {
+        txid,
+        type: transaction.type === TransactionType.TRANSACTION_ASSET_LOCK ? 'ASSET_LOCK' : 'CLASSIC',
+        height: null,
+        time: null,
+        instantLocked: false,
+        chainLocked: false,
+        inputs: draft.inputs.map(({ address, amount }) => ({ address, amount })),
+        outputs: transaction.outputs.map((output, index) => ({ address: output.getAddress(network) ?? null, amount: output.satoshis, index }))
+      }
+    }
   }
 
   async broadcast (network: Network, hex: string): Promise<void> {

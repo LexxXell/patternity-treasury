@@ -1,14 +1,14 @@
 import { CONTRACT_REGISTRY, PIN_ATTEMPTS, RESERVE_ACCOUNT, SHARE_CONTRACT_REGISTRY, VIEWER_URL } from '../shared/constants'
-import type { AddressData, AddressView, AppState, Branch, FundingSourceView, LocalRecord, Network, PinView, Price, RecordData, RecordDataMap, RecordKind, SharingView, TreasuryData, TreasuryView } from '../shared/types'
+import type { AddressData, AddressView, AppState, Branch, CoreTx, FundingSourceView, LocalRecord, Network, PinView, Price, RecordData, RecordDataMap, RecordKind, SharingView, TreasuryData, TreasuryView, Utxo } from '../shared/types'
 import { fundingType, PURPOSE_FUNDING, type FundingType } from '../shared/funding'
 import { encodePublicLink } from '../shared/viewLink'
-import { GAP_LIMIT } from './constants'
+import { GAP_LIMIT, SEND_VISIBLE_MS } from './constants'
 import type { BlockchainAdapter } from './blockchains/BlockchainAdapter'
 import type { CoreSource } from './blockchains/dash/CoreService'
 import { DashAdapter } from './blockchains/dash/DashAdapter'
 import { ExportService } from './services/ExportService'
 import { KeyService } from './services/KeyService'
-import { LedgerService, outpoint, type OwnedMap, type TxAnnotation } from './services/LedgerService'
+import { LedgerService, outpoint, type OwnedMap, type OwnTransaction, type TxAnnotation } from './services/LedgerService'
 import { MetadataCipher, type PayloadContext } from './services/MetadataCipher'
 import { NdkService, type NdkPurpose } from './services/NdkService'
 import { PlatformService, SdkPlatformSource, type PlatformSigner, type PlatformSource } from './services/PlatformService'
@@ -316,8 +316,30 @@ export class TreasuryContext {
     return this.chain.deriveAddress(xpub, workspace.network, branch, index)
   }
 
+  /** Payments and conversions of this installation that the network accepted */
+  private ownTransactions (workspace: Workspace): Array<OwnTransaction & { createdAt: number }> {
+    return [...workspace.sends.filter(({ status }) => status === 'sent'), ...workspace.assetLocks.filter(({ status }) => status !== 'signed')]
+      .flatMap(({ entry, inputs, createdAt }) => entry != null ? [{ entry, inputs, createdAt }] : [])
+  }
+
+  /** The last state of the data source together with the own payments it does not show yet */
+  private coins (workspace: Workspace): { txs: CoreTx[], utxos: Utxo[] } {
+    return this.ledger.withOwn(workspace.core, this.ownTransactions(workspace))
+  }
+
+  /** The data source has not caught up with a recent payment. An old one is not waited for */
+  private settling (workspace: Workspace): boolean {
+    const seen = new Set(workspace.core.txs.map(({ txid }) => txid))
+    const listed = new Set(workspace.core.utxos.map(outpoint))
+
+    return this.ownTransactions(workspace).some(({ entry, inputs, createdAt }) =>
+      Date.now() - createdAt < SEND_VISIBLE_MS && (!seen.has(entry.txid) || inputs.some(input => listed.has(input))))
+  }
+
   dust (workspace: Workspace, owned: OwnedMap): Set<string> {
-    return this.ledger.dust(workspace.core.utxos, workspace.core.txs, owned, workspace.settings.dustLimit)
+    const { txs, utxos } = this.coins(workspace)
+
+    return this.ledger.dust(utxos, txs, owned, workspace.settings.dustLimit)
   }
 
   /** Every address the wallet controls inside of the scanned window */
@@ -369,13 +391,14 @@ export class TreasuryContext {
 
   private fundingViews (workspace: Workspace, owned: OwnedMap, dust: Set<string>): FundingSourceView[] {
     const records = this.recordsOf(workspace, 'proposal')
+    const { txs } = this.coins(workspace)
 
     return records.map(({ id, data, dirty, conflict }) => {
       const type = fundingType(data.type)
       const address = data.addressId != null ? this.record(workspace, 'address', data.addressId)?.data.address : undefined
       const shared = records.filter(record => record.data.addressId === data.addressId).length > 1
 
-      return { ...data, id, type, received: address == null || shared ? null : this.ledger.receivedAt(address, workspace.core.txs, owned, type === 'internal', dust), dirty, conflict: conflict != null }
+      return { ...data, id, type, received: address == null || shared ? null : this.ledger.receivedAt(address, txs, owned, type === 'internal', dust), dirty, conflict: conflict != null }
     }).sort((a, b) => b.createdAt - a.createdAt)
   }
 
@@ -396,13 +419,14 @@ export class TreasuryContext {
   view (session: Session): TreasuryView {
     const { workspace } = session
     const { core, platform } = workspace
+    const { txs, utxos } = this.coins(workspace)
     const owned = this.owned(workspace)
     const dust = this.dust(workspace, owned)
     const annotations = new Map<string, TxAnnotation>(this.recordsOf(workspace, 'txNote').map(({ data }) => [data.txid, data]))
     const scoped = (scope: { all: true } | { projectId: string | null }) => {
-      const entries = this.ledger.entries(core.txs, owned, core.tip, scope, annotations, dust)
+      const entries = this.ledger.entries(txs, owned, core.tip, scope, annotations, dust)
 
-      return { entries, totals: this.ledger.totals(entries, core.utxos, owned, scope, dust) }
+      return { entries, totals: this.ledger.totals(entries, utxos, owned, scope, dust) }
     }
     const all = scoped({ all: true })
     const reserve = scoped({ projectId: null })
@@ -445,7 +469,7 @@ export class TreasuryContext {
       projectTransactions: Object.fromEntries([['', reserve.entries], ...projects.map(project => [project.id, project.entries])]),
       sends: workspace.sends.map(({ id, txid, recipient, amount, fee, status, createdAt, error }) => ({ id, txid, recipient, amount, fee, status, createdAt, error })),
       assetLocks: workspace.assetLocks.map(({ id, kind, projectId, amount, txid, status, error, createdAt }) => ({ id, kind, projectId: projectId ?? null, amount, txid, status, error, createdAt })),
-      core: { lastSync: core.lastSync, lastError: core.lastError, tip: core.tip, warning: core.warning },
+      core: { lastSync: core.lastSync, lastError: core.lastError, tip: core.tip, warning: core.warning, settling: this.settling(workspace) },
       platform: {
         ...platform,
         identityId: workspace.identity?.id ?? null,
@@ -501,11 +525,12 @@ export class TreasuryContext {
     const setAside = new Map<string, bigint>()
     const dust = this.dust(workspace, owned)
 
-    for (const utxo of workspace.core.utxos) {
+    for (const utxo of this.coins(workspace).utxos) {
       const target = dust.has(outpoint(utxo)) ? setAside : balances
       target.set(utxo.address, (target.get(utxo.address) ?? 0n) + utxo.amount)
     }
 
+    const used = (address: string): boolean => workspace.core.addresses[address] != null || balances.has(address)
     const toView = (id: string, data: AddressData, dirty: boolean, conflict: boolean): AddressView => ({
       ...data,
       id,
@@ -514,7 +539,7 @@ export class TreasuryContext {
       path: this.chain.addressPath(workspace.network, data.accountIndex, data.branch, data.index),
       balance: balances.get(data.address) ?? 0n,
       dust: setAside.get(data.address) ?? 0n,
-      used: workspace.core.addresses[data.address] != null
+      used: used(data.address)
     })
 
     const known = this.recordsOf(workspace, 'address')
@@ -525,7 +550,7 @@ export class TreasuryContext {
 
     // Used on the chain, but nobody described them
     const discovered = [...owned.values()]
-      .filter(({ address }) => workspace.core.addresses[address] != null && !described.has(address))
+      .filter(({ address }) => used(address) && !described.has(address))
       .map(({ address, projectId, accountIndex, branch, index }) => toView(this.recordId(workspace, `address:${accountIndex}/${branch}/${index}`), {
         projectId, accountIndex, branch, index, address, label: branch === 1 ? 'Change' : 'Discovered on chain', purpose: branch === 1 ? 'Change' : 'Other', description: '', archived: false, createdAt: 0
       }, false, false))
