@@ -1,4 +1,5 @@
 import { CATEGORY_FUNDING, FUNDING_TYPES, type FundingType } from '../../shared/funding'
+import type { AddressSnapshot } from './WorkspaceStore'
 import type { Branch, CoreTx, Counterparty, LedgerEntry, ScopeTotals, Utxo } from '../../shared/types'
 
 export interface OwnedAddress {
@@ -36,24 +37,89 @@ export interface OwnTransaction {
   inputs: string[]
 }
 
+export interface CoreState {
+  txs: CoreTx[]
+  utxos: Utxo[]
+  addresses: Record<string, AddressSnapshot>
+}
+
 /** Pure accounting over transactions with inputs and outputs, every amount is an integer of the smallest unit */
 export class LedgerService {
   /**
    * A data source needs some seconds to show a payment, and may show it for the recipient
    * first. What was signed here is known exactly, so it does not wait for the source.
+   * An output stops being added as soon as the source shows it, or anybody spending it.
    */
-  withOwn ({ txs, utxos }: { txs: CoreTx[], utxos: Utxo[] }, own: OwnTransaction[]): { txs: CoreTx[], utxos: Utxo[] } {
-    const spent = new Set(own.flatMap(({ inputs }) => inputs))
+  withOwn ({ txs, utxos, addresses }: CoreState, own: OwnTransaction[], isOwned: (address: string) => boolean): { txs: CoreTx[], utxos: Utxo[], waiting: Set<string> } {
     const seen = new Map(txs.map(tx => [tx.txid, tx]))
     const listed = new Set(utxos.map(outpoint))
-    // Once it is in a block the source knows better, somebody may have spent the output since
-    const recent = own.map(({ entry }) => entry).filter(({ txid }) => seen.get(txid)?.height == null)
-    const outputs = recent.flatMap(({ txid, outputs }) => outputs.flatMap(({ address, amount, index }) => address != null ? [{ txid, vout: index, address, amount, height: null }] : []))
+    const replaced = this.replaced(txs, own)
+    const live = own.filter(({ entry }) => !replaced.has(entry.txid))
+    const spent = new Set([...live.flatMap(({ inputs }) => inputs), ...txs.flatMap(({ inputs }) => inputs.flatMap(({ outpoint }) => outpoint ?? []))])
+    const waiting = new Set<string>()
+    const outputs: Utxo[] = []
+
+    for (const { entry: { txid, outputs: created }, inputs } of live) {
+      const tx = seen.get(txid)
+
+      if (tx == null || inputs.some(input => listed.has(input))) {
+        waiting.add(txid)
+      }
+
+      for (const { address, amount, index } of created) {
+        if (address == null || !isOwned(address)) {
+          continue
+        }
+
+        const id = outpoint({ txid, vout: index })
+        const indexed = addresses[address]?.txids.includes(txid) === true
+
+        if (listed.has(id) || spent.has(id) || (indexed && tx?.height != null)) {
+          continue
+        }
+
+        waiting.add(txid)
+        outputs.push({ txid, vout: index, address, amount, height: tx?.height ?? null })
+      }
+    }
 
     return {
-      txs: [...txs, ...recent.filter(({ txid }) => !seen.has(txid))],
-      utxos: [...utxos, ...outputs.filter(output => !listed.has(outpoint(output)))].filter(utxo => !spent.has(outpoint(utxo)))
+      txs: [...txs, ...live.map(({ entry }) => entry).filter(({ txid }) => !seen.has(txid))],
+      utxos: [...utxos, ...outputs].filter(utxo => !live.some(({ inputs }) => inputs.includes(outpoint(utxo)))),
+      waiting
     }
+  }
+
+  /** Own transactions that can not happen any more: another one took their coins, or they spend the output of such a transaction */
+  replaced (txs: CoreTx[], own: OwnTransaction[]): Set<string> {
+    const seen = new Map(txs.map(tx => [tx.txid, tx]))
+    const spenders = new Map<string, CoreTx[]>()
+
+    for (const tx of txs) {
+      for (const { outpoint } of tx.inputs) {
+        if (outpoint != null) {
+          spenders.set(outpoint, [...spenders.get(outpoint) ?? [], tx])
+        }
+      }
+    }
+
+    const replaced = new Set<string>()
+
+    for (let before = -1; before !== replaced.size;) {
+      before = replaced.size
+
+      for (const { entry: { txid }, inputs } of own) {
+        const known = seen.get(txid)
+        const taken = inputs.some(input => replaced.has(input.split(':')[0]) ||
+          spenders.get(input)?.some(other => other.txid !== txid && (other.height != null || known == null)) === true)
+
+        if (known?.height == null && taken) {
+          replaced.add(txid)
+        }
+      }
+    }
+
+    return replaced
   }
 
   /**
@@ -122,14 +188,18 @@ export class LedgerService {
         }
       }
 
+      const counted = scopeOutputs.filter(output => !dust.has(outpoint({ txid: tx.txid, vout: output.index })))
+      const shown = counted.length > 0 ? counted : scopeOutputs
+
       return {
         ...base,
         direction: 'incoming',
-        amount: gained,
+        // Dust next to a real payment is left out here as it is in the balance
+        amount: sum(shown.map(output => output.amount)),
         fee: null,
         uncertainty: null,
-        dust: scopeOutputs.every(output => dust.has(outpoint({ txid: tx.txid, vout: output.index }))),
-        source: this.source(scopeOutputs.map(output => owned.get(output.address as string)?.funding ?? null), annotation)
+        dust: counted.length === 0,
+        source: this.source(shown.map(output => owned.get(output.address as string)?.funding ?? null), annotation)
       }
     }
 

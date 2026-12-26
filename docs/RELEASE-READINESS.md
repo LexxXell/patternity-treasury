@@ -12,7 +12,7 @@ other features wait for the next cycle.
 
 | What | For testnet | For mainnet with real funds |
 | --- | --- | --- |
-| Review by somebody else than the author | recommended | **blocks** |
+| Professional review. A review by another AI model is done, see [Security](SECURITY.md#audits-by-the-author) | recommended | **blocks** |
 | Packages for Windows and macOS built and started by the release workflow | **blocks** | **blocks** |
 | Data Contracts of records and of links on mainnet | no | **blocks** publishing, recovery of records, links and donations |
 | A test with a small real payment | no | **blocks** |
@@ -39,7 +39,7 @@ other features wait for the next cycle.
 
 - Balances are of one asset. Several need prices and a migration of the local file.
 - Proposals of earlier versions that share an address show no amounts until one gets its own.
-- A payment dropped by the network comes back to the balance after 15 minutes.
+- A payment dropped by the network comes back to the balance after 15 minutes, its coins stay reserved until it is resent or discarded.
 - No linter is set up. The checks are strict TypeScript, without unused code, and the tests.
 - `npm audit` reports advisories in tools that build the packages, none in runtime packages.
 - No publisher certificates, hardware wallets or multisignature.

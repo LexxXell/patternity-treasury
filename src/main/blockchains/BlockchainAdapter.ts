@@ -9,6 +9,8 @@ export interface ScanRequest {
   /** Highest index known from metadata per "account/branch", may be beyond the gap limit */
   knownIndexes: Record<string, number>
   derive: (account: number, branch: Branch, index: number) => string
+  /** Addresses whose history is read even when the source reports nothing for them */
+  watch: string[]
   previous: { addresses: Record<string, AddressSnapshot>, txs: CoreTx[] }
 }
 

@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import { formatDash } from '../../shared/money'
-import type { SendPreview } from '../../shared/types'
+import type { SendPreview, SendResult } from '../../shared/types'
 import { AddressChunks, AddressOwner, Copy, Field, LookalikeNotice, Modal, Money, Notice, Result, SecretField, Worth } from './components'
 import { call, knownAddress, short, shortDash, useAction, useTreasury } from './lib'
 
 /** The last step of every payment: what will be signed, the password or the PIN, and the result */
-export function PaymentReview (props: { preview: SendPreview, note: string, changeTo: string, recipientName?: string, onBack: () => void, onClose: () => void }) {
+export function PaymentReview (props: { preview: SendPreview, note: string, recipientName?: string, onBack: () => void, onClose: () => void }) {
   const { preview, note } = props
   const view = useTreasury()
   const { symbol } = view.asset
   const action = useAction()
   const [password, setPassword] = useState('')
   const [contactName, setContactName] = useState('')
-  const [result, setResult] = useState<string | null>(null)
+  const [result, setResult] = useState<SendResult | null>(null)
   const known = knownAddress(view, preview.recipient)
   const inside = known?.kind === 'own' && preview.inputs.some(({ project }) => project !== known.name)
 
@@ -22,6 +22,17 @@ export function PaymentReview (props: { preview: SendPreview, note: string, chan
       setPassword('')
       void call('core.refresh', null).catch(() => {})
     })
+  }
+
+  if (result === 'unsaved') {
+    const txid = view.sends.find(({ id }) => id === preview.id)?.txid
+
+    return (
+      <Modal title='The payment may have been sent' onClose={props.onClose} footer={<button type='button' className='primary' onClick={props.onClose}>Done</button>}>
+        <Notice tone='bad'>Do not pay again. The payment was given to the network, but the result could not be written to the disk. Free some space or check the disk, then refresh: the list of transactions shows whether it arrived.</Notice>
+        {txid != null && <dl className='facts'><dt>Transaction</dt><dd className='row tight'><span className='mono' title={txid}>{short(txid)}</span><Copy value={txid} /></dd></dl>}
+      </Modal>
+    )
   }
 
   if (result != null) {
@@ -66,7 +77,7 @@ export function PaymentReview (props: { preview: SendPreview, note: string, chan
         <dt>Total</dt><dd className='money strong'>{formatDash(preview.amount + preview.fee)} {symbol}</dd>
         {note !== '' && <><dt>Note</dt><dd className='wrap'>{note}</dd></>}
       </dl>
-      {preview.mixesProjects && <Notice tone='warn'>This payment combines coins of several projects. The change goes to {props.changeTo}, and the projects become linked on the public chain.</Notice>}
+      {preview.mixesProjects && <Notice tone='warn'>This payment combines coins of several projects. {preview.changeProject != null ? `The change goes to ${preview.changeProject}, and` : 'There is no change, and'} the projects become linked on the public chain.</Notice>}
       {inside && <Notice tone='info'>A transfer inside the treasury. The total stays the same apart from the fee, but the public chain shows that these addresses are connected.</Notice>}
       {preview.changeToSource && <Notice tone='info'>The change of {shortDash(preview.change)} {symbol} goes back to the address that pays, as set in the project. Everyone can see which part of this payment is yours.</Notice>}
       <details>
@@ -75,7 +86,7 @@ export function PaymentReview (props: { preview: SendPreview, note: string, chan
           <thead><tr><th>Address</th><th>Project</th><th className='right'>{symbol}</th></tr></thead>
           <tbody>
             {preview.inputs.map(input => <tr key={`${input.txid}:${input.vout}`}><td className='mono' title={input.address}>{short(input.address)}</td><td>{input.project}</td><td className='right money'>{formatDash(input.amount)}</td></tr>)}
-            {preview.changeAddress != null && <tr><td className='mono' title={preview.changeAddress}>{short(preview.changeAddress)}</td><td>{preview.changeToSource ? 'Change, back to the same address' : 'Change, to a new address of yours'}</td><td className='right money'>{formatDash(preview.change)}</td></tr>}
+            {preview.changeAddress != null && <tr><td className='mono' title={preview.changeAddress}>{short(preview.changeAddress)}</td><td>{preview.changeProject}, {preview.changeToSource ? 'change to the same address' : 'change to a new address'}</td><td className='right money'>{formatDash(preview.change)}</td></tr>}
           </tbody>
         </table>
         <p className='row' style={{ marginTop: 12 }}><span className='muted fine'>Unsigned transaction, {preview.unsignedHex.length / 2} bytes</span><Copy value={preview.unsignedHex} label='Copy' /></p>

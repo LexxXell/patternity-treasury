@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { RESERVE_ACCOUNT } from '../../shared/constants'
 import type { AddressData, ContactData, FundingSourceData, LocalRecord, ProjectData, TxNoteData } from '../../shared/types'
+import { unassignedAccount } from '../../shared/accounts'
 import { purposeOf, type FundingType } from '../../shared/funding'
 import { isPin } from '../services/VaultService'
 import type { Workspace } from '../services/WorkspaceStore'
@@ -21,7 +22,12 @@ export class MetadataController {
       ...this.context.recordsOf(workspace, 'project').map(({ data }) => data.accountIndex),
       ...Object.entries(workspace.nextIndex).filter(([, next]) => next > 0).map(([key]) => Number(key.split('/')[0]))
     ]
-    const accountIndex = Math.max(...accounts) + 1
+    let accountIndex = Math.max(...accounts) + 1
+
+    // A project that could not be read holds its account all the same
+    while (this.context.isUnread(workspace, `project-account:${accountIndex}`)) {
+      accountIndex++
+    }
 
     if (workspace.xpubs[accountIndex] == null) {
       throw new Error('Unlock Platform signing once: more project accounts have to be prepared from the recovery phrase')
@@ -92,7 +98,12 @@ export class MetadataController {
     const highest = Math.max(-1, ...this.context.recordsOf(workspace, 'address')
       .filter(({ data }) => data.accountIndex === accountIndex && data.branch === 0)
       .map(({ data }) => data.index))
-    const index = Math.max(workspace.nextIndex[`${accountIndex}/0`] ?? 0, highest + 1)
+    let index = Math.max(workspace.nextIndex[`${accountIndex}/0`] ?? 0, highest + 1)
+
+    while (this.context.isUnread(workspace, `address:${accountIndex}/0/${index}`)) {
+      index++
+    }
+
     const address = this.context.derive(workspace, accountIndex, 0, index)
 
     return { id: this.context.recordId(workspace, `address:${accountIndex}/0/${index}`), data: { ...input, accountIndex, branch: 0, index, address, archived: false, createdAt: Date.now() } }
@@ -106,13 +117,16 @@ export class MetadataController {
   updateAddress = async (id: string, input: Pick<AddressData, 'label' | 'purpose' | 'description' | 'archived'>): Promise<void> => {
     const session = this.context.requireRecovered()
     const { workspace } = session
-    const current = this.context.record(workspace, 'address', id)?.data ?? this.context.view(session).addresses.find(address => address.id === id && address.branch === 0)
+    const stored = this.context.record(workspace, 'address', id)?.data
+    const current = stored ?? this.context.view(session).addresses.find(address => address.id === id && address.branch === 0)
 
     if (current == null) {
       throw new Error('Address not found')
     }
 
-    const { projectId, accountIndex, branch, index, address, createdAt } = current
+    const { accountIndex, branch, index, address, createdAt } = current
+    // An account without a project has no id that a record could name
+    const projectId = unassignedAccount(current.projectId) == null ? current.projectId : stored?.projectId ?? null
     this.context.putRecord(workspace, 'address', id, { projectId, accountIndex, branch, index, address, createdAt, ...input })
     await this.context.persist(session)
   }

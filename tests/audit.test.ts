@@ -84,7 +84,7 @@ describe('Payments', () => {
     const [{ id, txid }] = app.view.sends
     chain.txs = chain.txs.filter(tx => tx.txid !== txid)
     chain.raw.delete(txid)
-    app.workspace.sends[0].createdAt -= 3_600_000
+    app.workspace.sends[0].broadcastAt = Date.now() - 3_600_000
     await app.core.refresh()
     expect(app.view.sends[0].status).toBe('unknown')
     await app.core.retrySend(id)

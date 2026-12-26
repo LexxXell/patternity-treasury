@@ -96,7 +96,11 @@ of the received total.
 
 A payment sends its change to a new address of the change branch. A project with
 `changeToSource` in its record sends it back to the address with the largest share of
-the inputs. In a payment of several projects the first one decides and gets the change.
+the inputs. In a payment of several projects the change goes to the first chosen project
+that pays, never to one whose coins are not used.
+
+The reserve is account 0 only. Money on another account without a project record, for example
+after a recovery without records, is shown as “Account N, no project” and chosen separately.
 
 Testnet uses coin type 1. A project owns a whole BIP44 account, so its change
 never leaves it and renaming touches no key. Public keys of the next accounts are
@@ -146,7 +150,8 @@ Links that open a treasury for reading have a contract of their own, see `docs/S
 ## Synchronization
 
 1. Load every document of the treasury and merge it.
-2. Publish changed records, one state transition each, parents first.
+2. Publish changed records, one state transition each, parents first. What belongs to a
+   project or an address in conflict waits for the decision.
 3. Stop at the first error. What was published is remembered.
 
 Because of step 1 a transition whose response was lost is recognized by its
@@ -185,11 +190,15 @@ of creation. The network charges the real price.
 
 ## Core data
 
-Dashscan, queried by single addresses. An xpub never leaves the main process.
+Dashscan, queried by lists of addresses, each list from one account. An xpub never leaves the
+main process, except in the records of a shared treasury, see [Sharing](SHARING.md).
 Payments are broadcast through DAPI. Dashscan shows them some seconds later, not always for both
 sides at once. Until then the balance and the history are its last state plus the payments signed
 here that the network accepted (`LedgerService.withOwn`), and it is asked every 10 seconds. A
-payment that does not appear in 15 minutes becomes unknown and its coins return to the balance. A confirmed history deeper than 100 blocks is
+payment that does not appear in 15 minutes after the last broadcast becomes unknown and its coins
+return to the balance, but stay reserved until it is resent or discarded. Change that any
+transaction in the history has spent is never added, and an own payment whose coins another one
+took is dropped at once. A confirmed history deeper than 100 blocks is
 not requested again.
 
 ---

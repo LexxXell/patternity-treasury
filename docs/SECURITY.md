@@ -29,6 +29,39 @@ recovery phrase.
 
 These are self-reviews, not independent or professional audits.
 
+### 2026-12-26, after a review by another AI model
+
+Codex reviewed commit `923ebc6` and reported 26 findings, 6 of them high. It is a second look, not
+a professional audit. No theft, foreign recipient or double spending was shown; the problems were
+in accounting, recovery and unclear results. Each one was checked in the code. The tests are in
+`tests/release.test.ts`, and all of them fail on the reviewed commit.
+
+| Found | State |
+|---|---|
+| Money on accounts without a project record was spent as the reserve | such an account stands for itself, test |
+| A failed write to the disk after the broadcast looked like a failed payment | a result of its own with the transaction id, test |
+| Change spent by another computer, or of a replaced payment, was counted twice | outputs are compared with every known spending, test |
+| A conversion to credits that the network forgot blocked its coins for good | the same bytes are sent again; released only when a block holds another transaction with its coins, test |
+| An unreadable record was forgotten after the next publishing | reported until it is read, its account is not given to a new project, test |
+| The phrase alone found only 24 accounts, without a warning | the search goes on while accounts are in use, test |
+| Change could go to a chosen project that paid nothing | it stays with a project that pays, test |
+| The window replaced a chosen reserve by the first project | fixed, test |
+| Found addresses could be ticked, but not spent | fixed, test |
+| A confirmed payment with change that was not indexed yet showed zero | fixed, test |
+| A late retry was called unknown at once, reserved coins looked available | the time counts from the broadcast, the window offers what can be spent, test |
+| An incomplete history stayed in the cache | read again, test |
+| An output repeated in a later step of the scan, or above the end of the chain, was accepted | refused, test |
+| An older state of Platform could bring back an archived donation address | refused while the application runs, test |
+| The fee of a conversion did not count against the limit of the PIN | fixed, test |
+| Records of a project in conflict were published | they wait, test |
+| A link could miss a project from another computer, or not open during a conflict | keys are completed first, otherwise the link is not published, test |
+| A metadata backup with more than 23 projects was refused by a new installation | fixed, test |
+| One request named the addresses of several accounts | one account per request, test |
+| A link closed on another computer could look open again | fixed, test |
+| Dust next to a payment was in the income, the report of an address changed its meaning | fixed, tests |
+| Mainnet was preselected | testnet is |
+| Unlocking that ended after a lock could leave the seed or the signing key in memory (suspected) | confirmed and fixed, test |
+
 ### 2026-12-26, before the release with sharing
 
 Every file of the main process, the viewer and the release build was read, and the window
@@ -52,9 +85,10 @@ reveal a key.
 
 Known and accepted:
 
-- `npm audit`: 0 advisories in runtime packages. Those in the tools that build the packages stay, their fix needs a downgrade of electron-builder.
+- `npm audit`: 0 advisories in runtime packages. Those in the tools that build the packages stay: the fix of `tar` exists only in version 8, electron-builder requires version 7.
 - A payment discarded by hand can still be confirmed if a node kept it and hid it from both sources. Discard only when you do not want to pay any more, otherwise resend.
-- When a project record can not be read, its account number is unknown and may be offered again. Platform refuses the second record, so solve the shown error before you add projects.
+- An instant lock is believed when Dashscan reports it, only its presence is checked. Inputs are still compared with their transactions before signing.
+- The first answer of Platform after a start can not be compared with a newer one, so an old donation address could be shown then. It is still an address of the same owner.
 
 ### 2026-12-25
 
@@ -89,7 +123,7 @@ A trial, available only on testnet. How it works: `docs/SHARING.md`.
 - A DPNS name is public together with the identity of its project. If the reserve pays for several names, the chain shows that they are related.
 - **Proofs of Platform rest on the public keys of its quorums.** The SDK asks `platform-explorer.pshenmic.dev` for them, and `quorums.<network>.networks.dash.org` when it does not answer. Whoever controls this service and the answering node could forge or hide documents. They can not read or forge encrypted records without the metadata key, and can not sign payments. For a public treasury this key is public.
 - CoinGecko is asked for the price of the coin every few minutes, by the application and by the viewer. The request holds no addresses and no amounts, but CoinGecko sees the IP address. **Settings → Security** turns it off in the application. A wrong price changes only the shown value, never a payment.
-- Dashscan sees the addresses and the IP address, and can hide transactions. It can not make the wallet sign wrong amounts.
+- Dashscan sees the addresses and the IP address, and can hide transactions. A request holds addresses of one account only, but the same IP address at the same time still suggests that the accounts belong together. It can not make the wallet sign wrong amounts.
 - The master password does not protect against rollback of local files to an older copy.
 - The packages have no publisher certificate. The macOS one has only an ad-hoc signature. Compare the files with `SHA256SUMS`.
 - No support of hardware wallets or multisig.

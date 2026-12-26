@@ -1,8 +1,8 @@
 {
   "compilerOptions": {
     "target": "ES2023", "module": "ESNext", "moduleResolution": "Bundler", "strict": true, "skipLibCheck": true,
-    "noEmit": true, "resolveJsonModule": true, "esModuleInterop": true, "noUnusedLocals": true, "noImplicitReturns": true,
-    "lib": ["ES2023", "DOM"], "types": ["node"]
+    "noEmit": true, "resolveJsonModule": true, "jsx": "react-jsx", "esModuleInterop": true, "noUnusedLocals": true, "noImplicitReturns": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"], "types": ["node"]
   },
   "include": ["src/main/**/*", "src/preload/**/*", "src/shared/**/*", "scripts/**/*", "src/viewer/nodeCrypto.ts", "tests/**/*", "electron.vite.config.ts", "vitest.config.ts"]
 }

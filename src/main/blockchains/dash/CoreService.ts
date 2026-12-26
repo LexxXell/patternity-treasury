@@ -11,7 +11,7 @@ interface DashscanTx {
   timestamp: string | null
   instantLock: string | null
   chainLocked: boolean
-  vIn: Array<{ address: string | null, amount: string | null, prevTxHash: string | null }> | null
+  vIn: Array<{ address: string | null, amount: string | null, prevTxHash: string | null, vOutIndex: number | null }> | null
   vOut: Array<{ address: string | null, addresses: string[] | null, value: number | string | null, number: number | null }> | null
 }
 
@@ -119,6 +119,10 @@ export class DashscanCoreSource implements CoreSource {
         throw new Error('Core data source returned an unexpected output')
       }
 
+      if (utxo.blockHeight != null && !(Number.isSafeInteger(utxo.blockHeight) && utxo.blockHeight > 0)) {
+        throw new Error('Core data source returned an output with an impossible height')
+      }
+
       return { txid: utxo.prevTxHash, vout: utxo.vOutIndex, address: utxo.address, amount: duffs(utxo.amount), height: utxo.blockHeight }
     })
   }
@@ -198,7 +202,11 @@ export class DashscanCoreSource implements CoreSource {
       time: tx.timestamp != null ? Date.parse(tx.timestamp) : null,
       instantLocked: tx.instantLock != null,
       chainLocked: tx.chainLocked,
-      inputs: (tx.vIn ?? []).map(input => ({ address: input.address, amount: input.amount != null ? duffs(input.amount) : null })),
+      inputs: (tx.vIn ?? []).map(input => ({
+        address: input.address,
+        amount: input.amount != null ? duffs(input.amount) : null,
+        ...(input.prevTxHash != null && input.vOutIndex != null ? { outpoint: `${input.prevTxHash}:${input.vOutIndex}` } : {})
+      })),
       outputs: (tx.vOut ?? []).map((output, index) => ({
         address: output.address ?? output.addresses?.[0] ?? null,
         amount: duffs(output.value),
@@ -275,14 +283,22 @@ export class CoreService {
         return { infos, utxos, lastUsed, accounts }
       }
 
-      const addresses = batch.map(({ address }) => address)
-      const [batchInfos, batchUtxos] = await Promise.all([source.addressInfos(addresses), source.utxos(addresses)])
-      if (new Set(batchUtxos.map(({ txid, vout }) => `${txid}:${vout}`)).size !== batchUtxos.length) {
-        throw new Error('Core data source returned an output twice')
-      }
+      // One request never names the addresses of two accounts, the source would learn that they belong together
+      const answers = await mapLimit(accounts, 3, async account => {
+        const addresses = batch.filter(item => item.account === account).map(({ address }) => address)
 
+        return addresses.length > 0 ? await Promise.all([source.addressInfos(addresses), source.utxos(addresses)]) : [[], []] as [AddressInfo[], Utxo[]]
+      })
+      // The batch is in the order of the accounts, so are the answers
+      const batchInfos = answers.flatMap(([infos]) => infos)
+      const batchUtxos = answers.flatMap(([, utxos]) => utxos)
       const withOutputs = new Set(batchUtxos.map(utxo => utxo.address))
       utxos.push(...batchUtxos)
+
+      // Over the whole scan: a source may repeat an output under another address
+      if (new Set(utxos.map(({ txid, vout }) => `${txid}:${vout}`)).size !== utxos.length) {
+        throw new Error('Core data source returned an output twice')
+      }
 
       batchInfos.forEach((info, position) => {
         const { key, account, index } = batch[position]
@@ -297,21 +313,33 @@ export class CoreService {
   }
 
   async scan (source: CoreSource, request: ScanRequest): Promise<Omit<ScanResult, 'warning'>> {
-    const tip = await source.tip()
+    const before = await source.tip()
     const { infos, utxos, lastUsed, accounts } = await this.discover(source, request)
+    const highest = Math.max(0, ...utxos.map(({ height }) => height ?? 0))
+    // A block may arrive during the scan
+    const tip = highest > before ? await source.tip() : before
+
+    if (highest > tip) {
+      throw new Error('Core data source returned an output above the end of the chain')
+    }
+
+    const watched = new Set(request.watch)
     const previousTxs = new Map(request.previous.txs.map(tx => [tx.txid, tx]))
     const txs = new Map<string, CoreTx>()
 
     const snapshots = await mapLimit([...infos.values()], 6, async (info): Promise<[string, AddressSnapshot] | null> => {
       const outputs = utxos.filter(utxo => utxo.address === info.address).map(utxo => `${utxo.txid}:${utxo.vout}:${utxo.height ?? ''}`).sort().join(',')
 
-      if (info.txCount === 0 && outputs === '') {
+      const empty = info.txCount === 0 && outputs === ''
+
+      if (empty && !watched.has(info.address)) {
         return null
       }
 
       const previous = request.previous.addresses[info.address]
       const unchanged = previous != null && previous.txCount === info.txCount && previous.balance === info.balance && previous.utxos === outputs
-      const settled = unchanged && previous.txids.every(txid => {
+      // A history that was incomplete once is read again
+      const settled = unchanged && previous.txids.length > 0 && previous.txids.length >= info.txCount && previous.txids.every(txid => {
         const height = previousTxs.get(txid)?.height
 
         return height != null && tip - height + 1 >= FINAL_CONFIRMATIONS
@@ -320,6 +348,10 @@ export class CoreService {
       // Recent transactions are always read again: they may be reorganized
       const history = settled ? previous.txids.map(txid => previousTxs.get(txid) as CoreTx) : await source.transactions(info.address)
       history.forEach(tx => txs.set(tx.txid, tx))
+
+      if (empty && history.length === 0) {
+        return null
+      }
 
       return [info.address, { txCount: info.txCount, balance: info.balance, utxos: outputs, txids: [...new Set(history.map(tx => tx.txid))] }]
     })

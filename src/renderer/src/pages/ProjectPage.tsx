@@ -24,11 +24,13 @@ export function ProjectPage (props: { id: string | null }) {
   const [selected, setSelected] = useState<LedgerEntry | null>(null)
   const project = view.projects.find(project => project.id === id)
 
-  if (id != null && project == null) {
+  const unassigned = view.unassigned.find(account => account.id === id)
+
+  if (id != null && project == null && unassigned == null) {
     return null
   }
 
-  const totals = project?.totals ?? view.reserve
+  const totals = project?.totals ?? unassigned?.totals ?? view.reserve
   const addresses = view.addresses.filter(address => address.projectId === id)
   const sources = view.fundingSources.filter(source => source.projectId === id)
   const entries = view.projectTransactions[id ?? ''] ?? []
@@ -55,7 +57,7 @@ export function ProjectPage (props: { id: string | null }) {
           <div className='row'>
             <ProjectGlyph id={id} size={44} />
             <div><div className='row'><h2 style={{ fontSize: 18 }}>{projectName(view, id)}</h2>{project?.archived === true && <Badge>Archived</Badge>}{project?.changeToSource === true && <Badge>Change to the same address</Badge>}{project?.website != null && project.website !== '' && <OpenLink kind='website' value={project.website}>{project.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '')}</OpenLink>}</div>
-              <p className='muted'>{project == null ? 'Funds that belong to no project' : project.description}</p></div>
+              <p className='muted'>{project != null ? project.description : unassigned != null ? 'Found on the chain, but no project describes this account' : 'Funds that belong to no project'}</p></div>
           </div>
           <div className='row nowrap'>
             <ExportMenu scope={{ projectId: id }} action={action} />

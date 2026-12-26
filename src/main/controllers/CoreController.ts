@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { CoinSource } from '../../shared/api'
-import type { SendPreview, Utxo } from '../../shared/types'
+import type { SendPreview, SendResult, Utxo } from '../../shared/types'
 import { uncoveredProjects } from '../../shared/viewLink'
 import type { ChangeFor, Draft } from '../blockchains/BlockchainAdapter'
 import { SEND_VISIBLE_MS } from '../constants'
@@ -40,6 +40,7 @@ export class CoreController {
           accounts: [0, ...this.context.recordsOf(workspace, 'project').map(({ data }) => data.accountIndex)],
           knownIndexes: this.knownIndexes(workspace),
           derive: (account, branch, index) => this.context.derive(workspace, account, branch, index),
+          watch: this.context.watched(workspace),
           previous: workspace.core
         })
 
@@ -48,7 +49,7 @@ export class CoreController {
         workspace.core = {
           lastSync: Date.now(),
           lastError: null,
-          warning: [result.warning, uncovered].filter(text => text != null).join(' ') || null,
+          warning: [result.warning, uncovered].filter(text => text != null).join('. ') || null,
           tip: result.tip,
           addresses: result.addresses,
           txs: result.txs,
@@ -59,15 +60,24 @@ export class CoreController {
           workspace.nextIndex[key] = Math.max(workspace.nextIndex[key] ?? 0, index + 1)
         }
 
+        if (this.context.needsAccounts(workspace)) {
+          workspace.core.warning = [workspace.core.warning, `Only the first ${workspace.xpubs.length} accounts were checked and the last of them are in use, so more money may exist. Enter the master password once in Settings, Dash Platform, then refresh`].filter(text => text != null).join('. ')
+        }
+
         const seen = new Set(result.txs.map(tx => tx.txid))
         workspace.sends.filter(send => seen.has(send.txid)).forEach(send => {
           send.status = 'sent'
           send.error = null
         })
         // Accepted by a node and dropped later: otherwise its coins would stay reserved without a word
-        workspace.sends.filter(send => send.status === 'sent' && !seen.has(send.txid) && Date.now() - send.createdAt > SEND_VISIBLE_MS).forEach(send => {
+        workspace.sends.filter(send => send.status === 'sent' && !seen.has(send.txid) && Date.now() - (send.broadcastAt ?? send.createdAt) > SEND_VISIBLE_MS).forEach(send => {
           send.status = 'unknown'
           send.error = 'The network does not show this payment'
+        })
+        const replaced = this.context.replaced(workspace)
+        workspace.sends.filter(send => replaced.has(send.txid) && send.status !== 'discarded').forEach(send => {
+          send.status = 'unknown'
+          send.error = 'Another transaction has spent the same coins, this payment can not happen any more'
         })
       } catch (error) {
         // The last known state stays as it is, only its age is visible
@@ -81,56 +91,63 @@ export class CoreController {
     })
   }
 
-  /** Coins that may be spent now. Dust and coins of a payment that may still confirm are never offered */
+  /** The coins of the chosen projects, or only of the chosen addresses, that may be spent now */
   spendable (workspace: Workspace, source: CoinSource): Utxo[] {
     const owned = this.context.owned(workspace)
-    const wanted = new Set(source.addressIds.map(id => this.context.record(workspace, 'address', id)?.data.address))
-    const reserved = new Set([
-      ...workspace.sends.filter(send => send.status !== 'discarded').flatMap(send => send.inputs),
-      ...workspace.assetLocks.flatMap(lock => lock.inputs)
-    ])
-    const dust = this.context.dust(workspace, owned)
-    const locked = new Set(workspace.core.txs.filter(tx => tx.instantLocked).map(tx => tx.txid))
+    // The same ids that the list of addresses shows, also for those that nobody described
+    const byId = new Map([...owned.values()].map(({ address, accountIndex, branch, index }) => [this.context.recordId(workspace, `address:${accountIndex}/${branch}/${index}`), address]))
+    const wanted = new Set(source.addressIds.map(id => {
+      const address = this.context.record(workspace, 'address', id)?.data.address ?? byId.get(id)
 
-    return workspace.core.utxos.filter(utxo => {
-      const own = owned.get(utxo.address)
+      if (address == null) {
+        throw new Error('A selected address is not known, choose the coins again')
+      }
 
-      return own != null && source.projectIds.includes(own.projectId) &&
-        (wanted.size === 0 || wanted.has(utxo.address)) &&
-        !reserved.has(outpoint(utxo)) && !dust.has(outpoint(utxo)) &&
-        (utxo.height != null || locked.has(utxo.txid))
-    })
+      return address
+    }))
+
+    return this.context.available(workspace, owned).filter(({ address }) =>
+      source.projectIds.includes(owned.get(address)?.projectId ?? null) && (wanted.size === 0 || wanted.has(address)))
   }
 
   /**
-   * The change belongs to the first project of the source: a new address of its change
-   * branch, or the address that paid most when the project is set so.
+   * The change stays with those who pay: it belongs to the first chosen project that pays.
+   * It goes to a new address of its change branch, or to the address that paid most when
+   * the project is set so.
    */
   build (workspace: Workspace, source: CoinSource, draft: (coins: Utxo[], changeFor: ChangeFor) => Draft): Draft & { issued: IssuedChange | null } {
-    const [projectId] = source.projectIds
-    const project = projectId != null ? this.context.record(workspace, 'project', projectId)?.data : undefined
-    const account = projectId == null ? 0 : project?.accountIndex
-
-    if (account == null) {
-      throw new Error('Select a project to pay from')
-    }
-
-    const key = `${account}/1`
-    const index = workspace.nextIndex[key] ?? 0
-    const fresh = this.context.derive(workspace, account, 1, index)
     const owned = this.context.owned(workspace)
-    const built = draft(this.spendable(workspace, source), inputs =>
-      (project?.changeToSource === true ? this.largestSource(inputs.filter(({ address }) => owned.get(address)?.accountIndex === account)) : null) ?? fresh)
+    const fresh = new Map<string, IssuedChange>()
 
-    return { ...built, issued: built.change > 0n && built.changeAddress === fresh ? { key, index } : null }
+    const built = draft(this.spendable(workspace, source), inputs => {
+      const projectId = source.projectIds.find(id => inputs.some(({ address }) => (owned.get(address)?.projectId ?? null) === id))
+      const own = inputs.filter(({ address }) => projectId !== undefined && (owned.get(address)?.projectId ?? null) === projectId)
+      const account = own.length > 0 ? owned.get(own[0].address)?.accountIndex : undefined
+
+      if (account == null) {
+        throw new Error('Select a project to pay from')
+      }
+
+      if (projectId != null && this.context.record(workspace, 'project', projectId)?.data.changeToSource === true) {
+        return this.largestSource(own)
+      }
+
+      const key = `${account}/1`
+      const index = workspace.nextIndex[key] ?? 0
+      const address = this.context.derive(workspace, account, 1, index)
+      fresh.set(address, { key, index })
+
+      return address
+    })
+
+    return { ...built, issued: built.change > 0n ? fresh.get(built.changeAddress) ?? null : null }
   }
 
-  /** null when the project itself pays nothing, its coins may be left out of a combined payment */
-  private largestSource (inputs: Utxo[]): string | null {
+  private largestSource (inputs: Utxo[]): string {
     const paid = new Map<string, bigint>()
     inputs.forEach(({ address, amount }) => paid.set(address, (paid.get(address) ?? 0n) + amount))
 
-    return [...paid].sort(([, a], [, b]) => a < b ? 1 : a > b ? -1 : 0)[0]?.[0] ?? null
+    return [...paid].sort(([, a], [, b]) => a < b ? 1 : a > b ? -1 : 0)[0][0]
   }
 
   /** An index is never offered again, also when a refresh moved it further */
@@ -169,6 +186,7 @@ export class CoreController {
     const built = this.build(workspace, input.source, (coins, changeFor) => this.context.chain.draftPayment(workspace.network, { recipient, amount: input.amount }, coins, changeFor))
     const owned = this.context.owned(workspace)
     const projects = new Set(built.inputs.map(({ address }) => owned.get(address)?.projectId ?? null))
+    const changeOwner = owned.get(built.changeAddress)?.projectId ?? null
 
     if (projects.size > 1 && !input.allowMixing) {
       throw new Error('The payment would combine coins of several projects. Allow it explicitly or select one project')
@@ -185,14 +203,15 @@ export class CoreController {
       fee: built.fee,
       change: built.change,
       changeAddress: built.change > 0n ? built.changeAddress : null,
+      changeProject: built.change > 0n ? this.context.projectName(workspace, changeOwner) : null,
       changeToSource: built.change > 0n && built.issued == null,
-      inputs: built.inputs.map(({ txid, vout, address, amount }) => ({ txid, vout, address, amount, project: this.projectName(workspace, owned.get(address)?.projectId ?? null) })),
+      inputs: built.inputs.map(({ txid, vout, address, amount }) => ({ txid, vout, address, amount, project: this.context.projectName(workspace, owned.get(address)?.projectId ?? null) })),
       mixesProjects: projects.size > 1,
       unsignedHex: built.unsignedHex
     }
   }
 
-  confirmSend = async (id: string, password: string): Promise<string> => await this.context.exclusive('spend', async () => {
+  confirmSend = async (id: string, password: string): Promise<SendResult> => await this.context.exclusive('spend', async () => {
     const session = this.context.requireRecovered()
     const { workspace } = session
     const prepared = this.prepared.get(id)
@@ -201,9 +220,9 @@ export class CoreController {
       throw new Error('This payment was already processed or replaced, prepare it again')
     }
 
-    const available = new Set(this.spendable(workspace, { projectIds: this.allProjects(workspace), addressIds: [] }).map(utxo => `${utxo.txid}:${utxo.vout}`))
+    const available = new Set(this.context.available(workspace).map(outpoint))
 
-    if (prepared.inputs.some(utxo => !available.has(`${utxo.txid}:${utxo.vout}`))) {
+    if (prepared.inputs.some(utxo => !available.has(outpoint(utxo)))) {
       this.prepared.delete(id)
       throw new Error('The selected coins are not available any more, prepare the payment again')
     }
@@ -225,7 +244,7 @@ export class CoreController {
       txid: signed.txid,
       txHex: signed.hex,
       entry: signed.entry,
-      inputs: prepared.inputs.map(utxo => `${utxo.txid}:${utxo.vout}`),
+      inputs: prepared.inputs.map(outpoint),
       recipient: prepared.recipient,
       amount: prepared.amount,
       fee: prepared.fee,
@@ -243,8 +262,20 @@ export class CoreController {
     }
 
     // Saved before the broadcast: after a crash the same bytes are sent again, never a new payment
-    await this.context.persist(session)
-    await this.broadcast(session, send)
+    try {
+      await this.context.persist(session)
+    } catch (error) {
+      // Nothing left this computer, so the payment does not exist
+      workspace.sends = workspace.sends.filter(other => other !== send)
+      throw error
+    }
+
+    try {
+      await this.broadcast(session, send)
+    } catch {
+      // The money may be gone: this must never look like a payment that failed
+      return 'unsaved'
+    }
 
     return send.status
   })
@@ -282,6 +313,7 @@ export class CoreController {
     try {
       await this.context.chain.broadcast(session.workspace.network, send.txHex)
       send.status = 'sent'
+      send.broadcastAt = Date.now()
       send.error = null
     } catch (error) {
       // An error is not a proof of failure: the node may have relayed the payment
@@ -320,13 +352,5 @@ export class CoreController {
     }
 
     return known
-  }
-
-  private allProjects (workspace: Workspace): Array<string | null> {
-    return [null, ...this.context.recordsOf(workspace, 'project').map(({ id }) => id)]
-  }
-
-  private projectName (workspace: Workspace, id: string | null): string {
-    return id == null ? 'Treasury reserve' : this.context.record(workspace, 'project', id)?.data.name ?? 'Unknown project'
   }
 }

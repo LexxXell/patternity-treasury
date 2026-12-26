@@ -43,7 +43,7 @@ export function Platform () {
       </Card>
       {conflicts.map(item => (
         <Card key={item.id} title={`Conflict: ${item.title}`}>
-          <p className='muted'>The record was changed on this computer and in another installation. Choose the version to keep.</p>
+          <p className='muted'>The record was changed on this computer and in another installation. Choose the version to keep.{(item.kind === 'project' || item.kind === 'address') && ' What belongs to it is published only after that, and stays with the version you keep: check its addresses and funding sources afterwards.'}</p>
           <div className='grid-2'>
             <Version title='This computer' data={item.conflict?.local} other={item.conflict?.remote} onChoose={() => { void action.run(async () => { await call('record.resolve', { id: item.id, choice: 'local' }) }) }} />
             <Version title='Platform' data={item.conflict?.remote} other={item.conflict?.local} onChoose={() => { void action.run(async () => { await call('record.resolve', { id: item.id, choice: 'remote' }) }) }} />
@@ -56,7 +56,7 @@ export function Platform () {
           {lock.error != null && <Notice tone='warn'>{lock.error}</Notice>}
           <div className='row'>
             <button className='primary' onClick={() => setResuming(lock.id)}>Continue</button>
-            {lock.status === 'signed' && <button className='danger' onClick={() => { void action.run(async () => { await call('platform.discardLock', { id: lock.id }) }) }}>Discard</button>}
+            {lock.discardable && <button className='danger' onClick={() => { void action.run(async () => { await call('platform.discardLock', { id: lock.id }) }) }}>Discard</button>}
           </div>
         </Card>
       ))}

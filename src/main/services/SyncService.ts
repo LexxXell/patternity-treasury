@@ -87,6 +87,22 @@ export class SyncService {
       .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.updatedAt - b.updatedAt)
   }
 
+  /** A record waits while what it belongs to is in conflict: the other version may be another project */
+  ready (pending: LocalRecord[], records: LocalRecord[]): LocalRecord[] {
+    const byId = new Map(records.map(record => [record.id, record]))
+    const blocked = (record: LocalRecord): boolean => {
+      const { projectId, addressId } = record.data as { projectId?: string | null, addressId?: string | null }
+
+      return record.conflict != null || [projectId, addressId].some(id => {
+        const parent = id != null ? byId.get(id) : undefined
+
+        return parent != null && blocked(parent)
+      })
+    }
+
+    return pending.filter(record => !blocked(record))
+  }
+
   estimateFee (record: LocalRecord): bigint {
     const size = BigInt(paddedLength(record.kind, Buffer.byteLength(JSON.stringify({ k: record.kind, d: record.data }))) + 30)
 

@@ -122,6 +122,8 @@ export interface LocalRecord<K extends RecordKind = RecordKind> {
 export interface TxInput {
   address: string | null
   amount: bigint | null
+  /** The output it spends, "txid:vout". Absent in a history stored by an earlier version */
+  outpoint?: string
 }
 
 export interface TxOutput {
@@ -204,6 +206,7 @@ export interface AddressView extends AddressData {
   id: string
   path: string
   balance: bigint
+  available: bigint
   dust: bigint
   used: boolean
   dirty: boolean
@@ -265,6 +268,8 @@ export interface AccountView {
   projectId: string | null
   path: string
   balance: bigint
+  /** What a payment can take now: without coins that wait for a confirmation or are reserved */
+  available: bigint
   addressCount: number
 }
 
@@ -316,6 +321,8 @@ export interface AssetLockView {
   status: AssetLockStatus
   error: string | null
   createdAt: number
+  /** Never sent, or its coins are gone in another transaction */
+  discardable: boolean
 }
 
 export interface Settings {
@@ -391,6 +398,8 @@ export interface TreasuryView {
   totals: ScopeTotals
   reserve: ScopeTotals
   projects: ProjectView[]
+  /** Accounts with money that no project describes, e.g. when a record could not be read */
+  unassigned: Array<{ id: string, accountIndex: number, totals: ScopeTotals }>
   addresses: AddressView[]
   /** One per blockchain */
   wallets: WalletView[]
@@ -414,6 +423,8 @@ export interface TreasuryView {
     lastPull: number | null
     lastError: string | null
     lastResult: string | null
+    /** Documents on Platform that could not be read, so something may be missing here */
+    unread: number
     initialized: boolean
     pending: PendingView[]
     estimatedFee: bigint
@@ -443,6 +454,9 @@ export interface IdentityCandidate {
   hasTreasury: boolean
 }
 
+/** unsaved: a node was asked to send it, but the result could not be written to the disk */
+export type SendResult = SendStatus | 'unsaved'
+
 export interface SendPreview {
   id: string
   recipient: string
@@ -450,6 +464,8 @@ export interface SendPreview {
   fee: bigint
   change: bigint
   changeAddress: string | null
+  /** Who gets the change, always one of those who pay */
+  changeProject: string | null
   /** The change goes back to an address that pays, see ProjectData.changeToSource */
   changeToSource: boolean
   inputs: Array<{ txid: string, vout: number, address: string, amount: bigint, project: string }>

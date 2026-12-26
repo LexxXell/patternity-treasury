@@ -129,9 +129,12 @@ export class ShareController {
   /** Before the records are published: the projects of a shared treasury carry their public keys */
   prepareRecords = async (): Promise<void> => {
     const session = this.context.requireSession()
+    // Another installation may have shared the treasury since
+    await this.refresh()
     const { links, public: open } = session.workspace.sharing
 
     if (links.length > 0 || open?.enabled === true) {
+      await this.platform.pull()
       this.addAccountKeys(session.workspace)
       await this.context.persist(session)
     }
@@ -208,11 +211,24 @@ export class ShareController {
   }
 
   private async publishRecords (session: Session): Promise<void> {
+    // The current records first, those of another installation need a key as well
+    await this.platform.pull()
     this.addAccountKeys(session.workspace)
     await this.context.persist(session)
 
     if (this.context.sync.pending(session.workspace.records).length > 0) {
       await this.platform.synchronize()
+    }
+  }
+
+  /** A link without the published keys would hide money, or not open at all */
+  private assertKeysPublished (workspace: Workspace): void {
+    const treasury = this.context.record(workspace, 'treasury', workspace.treasuryId)
+    const incomplete = [...(treasury != null ? [treasury] : []), ...this.context.recordsOf(workspace, 'project')]
+      .filter(({ data, documentId, conflict }) => conflict != null || documentId == null || data.accountKey == null)
+
+    if (treasury == null || incomplete.length > 0) {
+      throw new Error(`The link is not published yet, it would be incomplete. Resolve the conflicts and publish the changes first: ${incomplete.map(({ data }) => data.name).join(', ')}`)
     }
   }
 
@@ -294,6 +310,12 @@ export class ShareController {
     if (payload == null) {
       // Closed here or by another installation
       sharing.links = sharing.links.filter(link => link !== known)
+
+      // A node behind the network may still show it as open
+      if (sharing.closed?.includes(toHex(lookupId)) !== true) {
+        sharing.closed = [...sharing.closed ?? [], toHex(lookupId)]
+      }
+
       return
     }
 
@@ -331,6 +353,10 @@ export class ShareController {
 
       sharing.links = sharing.links.filter(item => item !== link)
       await this.context.persist(session)
+    }
+
+    if (sharing.links.some(({ state }) => state === 'publishing') || (sharing.public?.dirty === true && sharing.public.enabled)) {
+      this.assertKeysPublished(workspace)
     }
 
     for (const link of sharing.links.filter(({ state }) => state === 'publishing')) {

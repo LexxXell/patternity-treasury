@@ -252,6 +252,8 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
         const found = await platform.discover(password)
         // The links are a convenience here, the recovery of the records does not depend on them
         await share.refresh().catch(() => {})
+        // The state of the balances shows its own error
+        await platform.coverAccounts(password).catch(() => {})
 
         return found
       }

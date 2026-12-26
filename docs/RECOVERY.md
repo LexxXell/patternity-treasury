@@ -16,10 +16,13 @@ What the phrase alone can not restore:
 
 - changes that were never synchronized, the application shows their number;
 - metadata, when the Data Contract is unknown to this version. Add the recovery descriptor or type the contract id;
-- metadata, when nothing was published. Funds are still found by the scan of accounts (3 empty accounts, 20 empty addresses in a row);
+- metadata, when nothing was published. Funds are still found by the scan of accounts (3 empty accounts, 20 empty addresses in a row) and shown as accounts without a project;
 - funds of an identity registration interrupted between the Core transaction and Platform. Continue it on the same computer, or from a wallet backup;
 - a vote for a contested name: registered names are found by themselves, a name still in the vote appears after **Register name → Check** in its project;
 - a forgotten BIP39 passphrase. A wrong one opens another, empty wallet without an error.
+
+A record on Platform that can not be read is reported on every page until it is read. Money of its
+project is shown as an account of its own, not as the reserve.
 
 A network error never counts as "nothing found": projects stay read-only until
 Platform has answered or you decide to start with empty metadata.

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { CoinSource } from '../../shared/api'
 import type { IdentityCandidate } from '../../shared/types'
-import { ACCOUNT_GAP, LOCK_POLL_MS, LOCK_TIMEOUT_MS, MIN_LOCK, XPUB_POOL } from '../constants'
+import { LOCK_POLL_MS, LOCK_TIMEOUT_MS, MIN_LOCK } from '../constants'
 import { mapLimit } from '../blockchains/dash/CoreService'
+import { outpoint } from '../services/LedgerService'
 import { isOwnerKind } from '../services/MetadataCipher'
 import { IDENTITY_KEYS, type PlatformDocument } from '../services/PlatformService'
 import type { RemoteRecord } from '../services/SyncService'
@@ -126,18 +127,21 @@ export class PlatformController {
     const session = this.context.requireSession()
     const { workspace } = session
     const { identity, network } = workspace
+    const { generation } = this.context
 
     await this.context.withSeed(session, password, async seed => {
       this.context.ensureOwnerKeys(workspace, seed)
-      this.extendAccounts(workspace, seed)
 
       if (identity != null) {
         const signer = await this.context.platform.findSigner(this.context.platformSource(network), identity.id,
           keyIndex => this.context.dash.keys.identityKey(seed, network, identity.index, keyIndex), network)
 
-        if (this.context.session === session) {
-          session.signer = signer
+        if (this.context.session !== session || this.context.generation !== generation) {
+          signer.privateKey.fill(0)
+          throw new Error('The treasury was locked in the meantime, enter the password again')
         }
+
+        session.signer = signer
       }
     })
     await this.context.persist(session)
@@ -151,19 +155,19 @@ export class PlatformController {
 
   /** Public keys for the projects that came from Platform, their money would be missing without them */
   private async prepareAccounts (session: Session, password: string): Promise<void> {
-    if (this.highestAccount(session.workspace) + ACCOUNT_GAP >= session.workspace.xpubs.length) {
-      await this.context.withSeed(session, password, async seed => this.extendAccounts(session.workspace, seed))
+    if (this.context.needsAccounts(session.workspace)) {
+      await this.context.withSeed(session, password, async () => {})
     }
   }
 
-  private extendAccounts (workspace: Workspace, seed: Uint8Array): void {
-    for (let account = workspace.xpubs.length; account < this.highestAccount(workspace) + XPUB_POOL; account++) {
-      workspace.xpubs.push(this.context.chain.accountXpub(seed, workspace.network, account))
-    }
-  }
+  /** Balances of every account in use. Needs the password only when more public keys have to be derived */
+  coverAccounts = async (password: string): Promise<void> => {
+    const session = this.context.requireSession()
 
-  private highestAccount (workspace: Workspace): number {
-    return Math.max(0, ...this.context.recordsOf(workspace, 'project').map(({ data }) => data.accountIndex))
+    do {
+      await this.prepareAccounts(session, password)
+      await this.core.refresh()
+    } while (this.context.needsAccounts(session.workspace))
   }
 
   /**
@@ -248,8 +252,9 @@ export class PlatformController {
     const { workspace } = session
     const lock = workspace.assetLocks.find(lock => lock.id === id)
 
-    if (lock == null || lock.status !== 'signed') {
-      throw new Error('Only a funding that was not sent can be discarded')
+    // After it was sent only a proof releases the coins: a block with another transaction that took them
+    if (lock == null || !(lock.status === 'signed' || (lock.status === 'broadcast' && this.context.replaced(workspace).has(lock.txid)))) {
+      throw new Error('Only a funding that was not sent, or that can not happen any more, can be discarded')
     }
 
     if (await this.context.dash.isKnown(workspace.network, lock.txid)) {
@@ -299,7 +304,9 @@ export class PlatformController {
 
     try {
       await this.pullOnly(session)
-      const queue = this.context.sync.pending(workspace.records).filter(({ conflict }) => conflict == null)
+      const pending = this.context.sync.pending(workspace.records)
+      const queue = this.context.sync.ready(pending, workspace.records)
+      const waiting = pending.filter(record => record.conflict == null && !queue.includes(record)).length
       let nonce = await source.contractNonce(identityId, contractId)
 
       for (const record of queue) {
@@ -330,7 +337,7 @@ export class PlatformController {
 
       workspace.platform.lastSync = Date.now()
       workspace.platform.lastError = null
-      workspace.platform.lastResult = `Published ${published} change(s)`
+      workspace.platform.lastResult = `Published ${published} change(s)` + (waiting > 0 ? `, ${waiting} wait for a conflict to be resolved` : '')
     } catch (error) {
       workspace.platform.lastError = `${published} change(s) published, then: ${(error as Error).message}`
       throw error
@@ -364,7 +371,8 @@ export class PlatformController {
       workspace.records = merged.records
       workspace.platform.credits = credits
       workspace.platform.lastPull = Date.now()
-      workspace.platform.lastError = failed.length > 0 ? `${failed.length} document(s) could not be read: ${failed[0]}` : null
+      workspace.platform.lastError = null
+      workspace.platform.unread = failed.length > 0 ? { ids: failed.map(({ id }) => id), message: failed[0].message } : null
       workspace.platform.lastResult = `Loaded ${remote.length} record(s): ${merged.added} new, ${merged.updated} changed, ${merged.conflicts} in conflict` +
         (merged.missing > 0 ? `, ${merged.missing} not returned by Platform` : '')
 
@@ -385,9 +393,9 @@ export class PlatformController {
     return Uint8Array.from(Buffer.from(isOwner ? contactKey as string : metadataKey, 'hex'))
   }
 
-  private decrypt (workspace: Workspace, documents: PlatformDocument[]): { remote: RemoteRecord[], failed: string[] } {
+  private decrypt (workspace: Workspace, documents: PlatformDocument[]): { remote: RemoteRecord[], failed: Array<{ id: string, message: string }> } {
     const remote: RemoteRecord[] = []
-    const failed: string[] = []
+    const failed: Array<{ id: string, message: string }> = []
 
     for (const { recordId, documentId, revision, payload } of documents) {
       const isOwner = this.context.cipher.isOwnerPayload(payload)
@@ -411,7 +419,7 @@ export class PlatformController {
 
         remote.push({ id: recordId, kind, data, documentId, revision })
       } catch (error) {
-        failed.push((error as Error).message)
+        failed.push({ id: recordId, message: (error as Error).message })
       }
     }
 
@@ -438,6 +446,7 @@ export class PlatformController {
       const built = this.core.build(workspace, input.source, (coins, changeFor) => this.context.dash.draftAssetLock(creditAddress, input.amount, coins, changeFor))
 
       await this.context.dash.verifyInputs(network, built.inputs)
+      this.context.chargePin(session, input.password, built.fee)
       const keys = this.core.signingKeys(workspace, seed, built.inputs)
       const signed = this.context.dash.sign(network, built, keys)
       keys.forEach(key => key.fill(0))
@@ -455,7 +464,7 @@ export class PlatformController {
         txid: signed.txid,
         txHex: signed.hex,
         entry: signed.entry,
-        inputs: built.inputs.map(utxo => `${utxo.txid}:${utxo.vout}`),
+        inputs: built.inputs.map(outpoint),
         status: 'signed',
         proof: null,
         error: null,
@@ -478,9 +487,11 @@ export class PlatformController {
     const chainOnly = lock.proof?.type === 'instantLock' && lock.error != null
 
     try {
-      if (lock.status === 'signed') {
+      // A node may have dropped it since: the same bytes are sent again, never a new transaction
+      if (lock.status === 'signed' || (lock.status === 'broadcast' && lock.proof == null && !await this.context.dash.isKnown(network, lock.txid))) {
         await this.broadcastLock(workspace, lock)
         lock.status = 'broadcast'
+        lock.broadcastAt = Date.now()
         await this.context.persist(session)
       }
 

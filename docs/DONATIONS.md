@@ -32,7 +32,8 @@ Every time the window is opened, and again before the payment is prepared:
 4. The address has to follow from the published public key of its account.
 
 If any step fails, donations are off and the reason is shown. If the address has changed since
-the window was opened, the payment is refused, never redirected. After the review the prepared
+the window was opened, or Platform returns an older state than before, the payment is refused,
+never redirected. After the review the prepared
 transaction is fixed.
 
 ## Which wallets are offered

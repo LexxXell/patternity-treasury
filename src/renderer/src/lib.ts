@@ -1,3 +1,4 @@
+import { unknownProject } from '../../shared/accounts'
 import { createContext, useCallback, useContext, useState } from 'react'
 import type { Bridge, Channel, Input, Output } from '../../shared/api'
 import { formatDash, parseDash } from '../../shared/money'
@@ -81,7 +82,7 @@ export const inUsd = (value: bigint, price: Price): string => USD.format(Number(
 export const RESERVE_NAME = 'Treasury reserve'
 
 export function projectName (view: TreasuryView, id: string | null): string {
-  return id == null ? RESERVE_NAME : view.projects.find(project => project.id === id)?.name ?? 'Unknown project'
+  return id == null ? RESERVE_NAME : view.projects.find(project => project.id === id)?.name ?? unknownProject(id)
 }
 
 const ADDRESS = { mainnet: /^[X7][1-9A-HJ-NP-Za-km-z]{25,34}$/, testnet: /^[y89][1-9A-HJ-NP-Za-km-z]{25,34}$/ }

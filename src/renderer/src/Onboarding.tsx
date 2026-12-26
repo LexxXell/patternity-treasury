@@ -167,7 +167,7 @@ function Create (props: { onBack: () => void, onChange: () => Promise<void> }) {
   const [size, setSize] = useState<12 | 24>(24)
   const [phrase, setPhrase] = useState<{ words: string[], check: number[] }>({ words: [], check: [] })
   const [answers, setAnswers] = useState<Record<number, string>>({})
-  const [network, setNetwork] = useState<Network>('mainnet')
+  const [network, setNetwork] = useState<Network>('testnet')
   const [name, setName] = useState('')
   const [passphrase, setPassphrase] = useState('')
   const [repeatedPassphrase, setRepeatedPassphrase] = useState('')
@@ -251,7 +251,7 @@ function inspectPhrase (text: string): { ready: boolean, hint: string, tone?: 'g
 
 function Restore (props: { onBack: () => void, onRestored: Restored }) {
   const action = useAction()
-  const [network, setNetwork] = useState<Network>('mainnet')
+  const [network, setNetwork] = useState<Network>('testnet')
   const [mnemonic, setMnemonic] = useState('')
   const [passphrase, setPassphrase] = useState('')
   const [password, setPassword] = useState('')

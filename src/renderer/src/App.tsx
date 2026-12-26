@@ -176,6 +176,8 @@ export function App () {
             </header>
             {failed != null && <Notice tone='bad'>Balances could not be updated: {failed}. You see the state of {ago(view.core.lastSync)}.</Notice>}
             {view.core.warning != null && <Notice tone='warn'>{view.core.warning}</Notice>}
+            {!view.readOnly && view.platform.unread > 0 && <Notice tone='warn'>{plural(view.platform.unread, 'record')} on Platform could not be read, so projects or names may be missing here. Load the changes again in Settings, Dash Platform, or install the newest version. Money without a project is shown as an account of its own.</Notice>}
+            {view.unassigned.length > 0 && <Notice tone='warn'>{view.unassigned.map(({ id }) => projectName(view, id)).join(', ')}: money was found where no project is described. It is not a part of the reserve.</Notice>}
             {view.readOnly && view.platform.lastError != null && <Notice tone='warn'>Some records could not be read, so names may be missing: {view.platform.lastError}</Notice>}
             {!view.recovery.complete && <RecoveryPanel searching={searching} />}
             {page === 'Overview' && <Overview onPage={go} onPlatform={openPlatform} onProject={id => go('Projects', id)} onReceive={() => setDialog('receive')} onNewProject={() => setDialog('project')} />}
@@ -188,7 +190,7 @@ export function App () {
           </div>
         </main>
       </div>
-      {dialog === 'send' && <SendModal recipient={recipient} projectId={projectId ?? null} onClose={() => setDialog(null)} />}
+      {dialog === 'send' && <SendModal recipient={recipient} projectId={projectId} onClose={() => setDialog(null)} />}
       {dialog === 'receive' && <ReceiveModal projectId={projectId ?? null} onClose={() => setDialog(null)} />}
       {dialog === 'project' && <ProjectModal onClose={() => setDialog(null)} onCreated={id => go('Projects', id)} />}
     </TreasuryState.Provider>

@@ -1,5 +1,5 @@
 import type { Report, ReportScope } from '../../shared/api'
-import type { AddressView, LedgerEntry } from '../../shared/types'
+import type { AddressView, CoreTx, LedgerEntry } from '../../shared/types'
 import type { TreasuryContext } from '../TreasuryContext'
 
 /** Builds CSV reports. A report of one project never names the others */
@@ -22,11 +22,13 @@ export class ExportController {
 
     const projectId = address != null ? address.projectId : scope.projectId
     const whole = projectId === undefined
-    const projectName = (id: string | null): string => id == null ? 'Treasury reserve' : view.projects.find(project => project.id === id)?.name ?? 'Unknown project'
+    const projectName = (id: string | null): string => this.context.projectName(session.workspace, id)
     const inScope = (candidate: AddressView): boolean => address != null ? candidate.id === address.id : whole || candidate.projectId === projectId
     const history: LedgerEntry[] = (whole ? view.transactions : view.projectTransactions[projectId ?? ''] ?? [])
       .filter(entry => address == null || entry.addresses.includes(address.address))
-    const entries = address != null ? history.map(entry => this.forAddress(entry, address.address)) : history
+    // Together with own payments that the data source does not show yet, as in the list
+    const { txs } = this.context.coins(session.workspace)
+    const entries = address != null ? history.map(entry => this.forAddress(entry, address.address, txs)) : history
     const { exporter } = this.context
     const transactions = (selected: LedgerEntry[]): string => exporter.transactions(selected, whole ? projectName : null)
     const projects = view.projects.filter(project => whole || project.id === projectId)
@@ -36,7 +38,8 @@ export class ExportController {
       balances: () => exporter.balances([
         ...(whole ? [{ name: 'Total', totals: view.totals }] : []),
         ...(whole || projectId === null ? [{ name: 'Treasury reserve', totals: view.reserve }] : []),
-        ...projects
+        ...projects,
+        ...view.unassigned.filter(({ id }) => whole || id === projectId).map(({ id, totals }) => ({ name: projectName(id), totals }))
       ]),
       addresses: () => exporter.addresses(view.addresses.filter(inScope), projectName),
       transactions: () => transactions(entries),
@@ -53,8 +56,8 @@ export class ExportController {
   }
 
   // The amounts of an entry describe the project, not one address of it
-  private forAddress (entry: LedgerEntry, address: string): LedgerEntry {
-    const tx = this.context.requireSession().workspace.core.txs.find(({ txid }) => txid === entry.txid)
+  private forAddress (entry: LedgerEntry, address: string, txs: CoreTx[]): LedgerEntry {
+    const tx = txs.find(({ txid }) => txid === entry.txid)
 
     if (tx == null) {
       return entry

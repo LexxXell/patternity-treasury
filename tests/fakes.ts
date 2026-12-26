@@ -123,7 +123,7 @@ export class FakeChain implements CoreSource {
       const inputs = transaction.inputs.map(input => {
         const output = this.raw.get(input.txId)?.outputs[input.vOut]
 
-        return { address: output?.getAddress('testnet') ?? null, amount: output?.satoshis ?? null, }
+        return { address: output?.getAddress('testnet') ?? null, amount: output?.satoshis ?? null, outpoint: `${input.txId}:${input.vOut}` }
       })
       this.add(transaction, inputs, false, transaction.type === 8 ? 'ASSET_LOCK' : 'CLASSIC')
     }

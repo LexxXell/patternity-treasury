@@ -1,4 +1,4 @@
-import type { AddressData, AppState, CardDesign, FundingSourceData, IdentityCandidate, NameCheck, Network, ProjectData, SendPreview, Settings, TreasuryData, TxNoteData } from './types'
+import type { AddressData, AppState, CardDesign, FundingSourceData, IdentityCandidate, NameCheck, Network, ProjectData, SendPreview, SendResult, Settings, TreasuryData, TxNoteData } from './types'
 import type { DonationRecipient } from './donation'
 import type { FundingType } from './funding'
 
@@ -97,7 +97,7 @@ export interface Api {
   'donation.recipients': (input: null) => DonationRecipient[]
   /** The address is the one the user saw: when it is not the current one any more, nothing is prepared. Confirmed with send.confirm */
   'donation.prepare': (input: { projectId: string | null, address: string, amount: bigint }) => SendPreview
-  'send.confirm': (input: { id: string, password: string }) => string
+  'send.confirm': (input: { id: string, password: string }) => SendResult
   'send.retry': (input: { id: string }) => void
   'send.discard': (input: { id: string }) => void
 

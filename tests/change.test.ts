@@ -71,13 +71,14 @@ describe('Change to the same address', () => {
     expect(entry).toMatchObject({ direction: 'internal', amount: 1_000_000n, counterparties: [{ address: other, amount: 1_000_000n }] })
   })
 
-  test('of a combined payment never goes to another project', async () => {
+  test('of a combined payment stays with a project that pays', async () => {
     const { app, id, prepare } = await setup()
     await app.metadata.setChange(id, true, PASSWORD)
-    // The reserve has the largest coin and pays alone, the change still belongs to the first project
+    // The reserve has the largest coin and pays alone, so the project chosen first gets nothing of it
     const first = await prepare(1_000_000n, EXTERNAL, [id, null])
     expect(first.inputs.every(({ project }) => project === 'Treasury reserve')).toBe(true)
-    expect(app.context.owned(app.workspace).get(first.changeAddress as string)).toMatchObject({ projectId: id, branch: 1 })
+    expect(app.context.owned(app.workspace).get(first.changeAddress as string)).toMatchObject({ projectId: null, branch: 1 })
+    expect(first).toMatchObject({ mixesProjects: false, changeProject: 'Treasury reserve' })
     const reserve = await prepare(1_000_000n, EXTERNAL, [null, id])
     expect(app.context.owned(app.workspace).get(reserve.changeAddress as string)).toMatchObject({ projectId: null, branch: 1 })
   })

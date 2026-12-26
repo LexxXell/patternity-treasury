@@ -5,7 +5,7 @@ import { BalanceChart } from '../BalanceChart'
 import { Card, Money, Notice, ProjectGlyph, Result, Totals, TransactionList, Worth } from '../components'
 import { Icon } from '../icons'
 import type { LedgerEntry } from '../../../shared/types'
-import { call, formatTime, knownAddress, RESERVE_NAME, short, shortDash, useAction, useTreasury } from '../lib'
+import { call, formatTime, knownAddress, projectName, RESERVE_NAME, short, shortDash, useAction, useTreasury } from '../lib'
 import { TransactionModal } from '../TransactionModal'
 
 export function Overview (props: { onPage: (page: Page) => void, onPlatform: () => void, onProject: (id: string | null) => void, onReceive: () => void, onNewProject: () => void }) {
@@ -13,7 +13,7 @@ export function Overview (props: { onPage: (page: Page) => void, onPlatform: () 
   const { symbol } = view.asset
   const [selected, setSelected] = useState<LedgerEntry | null>(null)
   const { totals, core } = view
-  const rows = [...view.projects.filter(project => !project.archived || project.totals.balance > 0n).map(({ id, name, totals }) => ({ id: id as string | null, name, balance: totals.balance })), { id: null, name: RESERVE_NAME, balance: view.reserve.balance }]
+  const rows = [...view.projects.filter(project => !project.archived || project.totals.balance > 0n).map(({ id, name, totals }) => ({ id: id as string | null, name, balance: totals.balance })), ...view.unassigned.map(({ id, totals }) => ({ id, name: projectName(view, id), balance: totals.balance })), { id: null, name: RESERVE_NAME, balance: view.reserve.balance }]
     .sort((a, b) => a.balance === b.balance ? 0 : a.balance > b.balance ? -1 : 1)
   const share = (balance: bigint): number => totals.balance > 0n ? Number(balance * 1000n / totals.balance) / 10 : 0
 

@@ -25,6 +25,8 @@ released as packages.
 - The recipient of a payment can be picked from your projects and the reserve.
 - A project can return the change of its payments to the same address, so a published address keeps showing the real balance. Off by default, needs the master password.
 - Fixed after an audit: money of projects beyond the first 23 is found right after a recovery, texts too long for Platform are refused at once, a payment dropped by the network can be sent again, a closed link never looks open. The whole list is in `docs/SECURITY.md`.
+- Fixed after a second review: money of accounts without a project is never spent as the reserve, change is not counted twice, a conversion that the network forgot can be continued, the recovery phrase finds more than 24 accounts, a failed disk does not look like a failed payment, links always carry the keys of all projects. The whole list is in `docs/SECURITY.md`.
+- Changed: in a payment of several projects the change stays with a project that pays. Testnet is preselected for a new treasury.
 - The link as a picture with a QR code: save it, copy it, or give it an own design in HTML and CSS.
 
 ## v0.4.1 — 2026-12-25

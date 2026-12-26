@@ -18,6 +18,8 @@ export interface StoredSend {
   fee: bigint
   status: SendStatus
   createdAt: number
+  /** The last time a node accepted it, absent in payments of earlier versions */
+  broadcastAt?: number
   error: string | null
 }
 
@@ -39,6 +41,7 @@ export interface StoredAssetLock {
   proof: StoredProof | null
   error: string | null
   createdAt: number
+  broadcastAt?: number
 }
 
 export type StoredProof =
@@ -123,6 +126,8 @@ export interface Workspace {
     lastSync: number | null
     lastError: string | null
     lastResult: string | null
+    /** Kept until the documents are read, a successful publishing does not clear it */
+    unread?: { ids: string[], message: string } | null
   }
   sends: StoredSend[]
   assetLocks: StoredAssetLock[]

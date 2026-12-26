@@ -279,8 +279,13 @@ export class TreasuryController {
     const content = await this.context.withSeed(session, password, async seed => {
       const key = this.context.ndk.deriveKey(seed, 'backup-encryption', workspace.network)
 
-      return deserialize<Pick<Workspace, 'records' | 'nextIndex'>>(
+      const content = deserialize<Pick<Workspace, 'records' | 'nextIndex'>>(
         open(key, Buffer.from(backup.data, 'base64'), `metadata-backup|1|${workspace.network}|${workspace.fingerprint}`).toString('utf8'))
+      // The addresses below are checked against public keys that a new installation may not have yet
+      const accounts = content.records.flatMap(({ kind, data }) => kind === 'project' || kind === 'address' ? [(data as { accountIndex: number }).accountIndex] : [])
+      this.context.extendAccounts(workspace, seed, Math.max(this.context.highestAccount(workspace), ...accounts))
+
+      return content
     })
 
     const known = new Set(workspace.records.map(({ id }) => id))

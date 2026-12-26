@@ -14,6 +14,9 @@ const PURPOSE = 'Donations'
  * by a configured identity. Everything after that is an ordinary payment of CoreController.
  */
 export class DonationController {
+  /** The newest revision seen of every document of the recipient, until the application is closed */
+  private readonly revisions = new Map<string, number>()
+
   constructor (
     private readonly context: TreasuryContext,
     private readonly core: CoreController
@@ -65,6 +68,7 @@ export class DonationController {
 
     const documents = await this.context.platformSource(network).shareDocuments(shareContractId, { ownerId: identityId, documentType: 'publicAccess' })
     const document = documents.find(({ ownerId, properties }) => ownerId === identityId && Buffer.from(properties.treasuryId).toString('hex') === treasuryId)
+    this.assertNotOlder(document != null ? [document] : [])
     const access = document != null ? this.context.share.openPublic(network, shareContractId, document) : null
 
     if (access == null) {
@@ -78,10 +82,26 @@ export class DonationController {
     return access
   }
 
+  /** A node behind the network could bring back an address that is not in use any more */
+  private assertNotOlder (documents: Array<{ documentId: string, revision: number }>): void {
+    if (documents.some(({ documentId, revision }) => revision < (this.revisions.get(documentId) ?? 0))) {
+      throw new Error('Dash Platform returned an older state than before, try again in a minute')
+    }
+
+    documents.forEach(({ documentId, revision }) => this.revisions.set(documentId, revision))
+  }
+
   /** The newest address in use with the purpose Donations. It has to follow from the published key of its account */
   private async designated (network: Network, { identityId, treasuryId, projectId }: DonationConfig, { contractId, metadataKey }: ShareBody): Promise<{ organization: string, address: string }> {
     const source = this.context.platformSource(network)
     const [treasuries, documents] = await Promise.all([source.treasuries(contractId, identityId), source.records(contractId, identityId, treasuryId)])
+    const owned = [...treasuries, ...documents]
+
+    if (owned.some(({ ownerId }) => ownerId !== identityId)) {
+      throw new Error('The donation address of Patternity can not be verified')
+    }
+
+    this.assertNotOlder(owned)
     const key = Uint8Array.from(Buffer.from(metadataKey, 'hex'))
     const read = ({ recordId, payload }: PlatformDocument): Array<{ id: string, kind: string, data: unknown }> => {
       // Contacts are for the owner only
