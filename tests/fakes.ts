@@ -41,7 +41,7 @@ export class FakeChain implements CoreSource {
   fund (address: string, amount: bigint, confirmed: boolean = true): string {
     const transaction = new Transaction([], [Output.createP2PKH(amount, address)], this.height + this.txs.length)
 
-    return this.add(transaction, [{ address: FOREIGN, amount: amount + 226n }], confirmed)
+    return this.add(transaction, [{ address: FOREIGN, amount: amount + 226n, outpoint: `${(this.txs.length + 1).toString(16).padStart(64, '0')}:0` }], confirmed)
   }
 
   add (transaction: Transaction, inputs: CoreTx['inputs'], confirmed: boolean, type: string = 'CLASSIC'): string {

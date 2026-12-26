@@ -480,7 +480,7 @@ describe('A lock during an operation', () => {
     app.treasury.lock()
     const opening = app.context.withSeed(app.context.requireSession(), PASSWORD, async () => {})
     app.treasury.lock()
-    await opening
+    await expect(opening).rejects.toThrow(/locked in the meantime/)
     expect(app.view.pin.ready).toBe(false)
     const unlocking = app.platform.unlock(PASSWORD)
     app.treasury.lock()

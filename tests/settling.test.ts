@@ -53,7 +53,7 @@ describe('A payment the data source does not show yet', () => {
   })
 
   test('several payments in a row, and what was spent since from another computer', async () => {
-    const { app, chain } = await freshApp()
+    const { app, chain, platform } = await freshApp()
     await fundReserve(app, chain)
     await fundReserve(app, chain)
     chain.lagging = txid => chain.broadcasts.includes(txid)
@@ -66,10 +66,11 @@ describe('A payment the data source does not show yet', () => {
     chain.lagging = () => false
     chain.mine()
     await app.core.refresh()
-    // The change of a confirmed payment is gone from the source, so it is gone here too
-    const change = app.workspace.core.utxos.at(-1)
-    app.workspace.core.utxos.pop()
-    expect(app.view.totals.balance).toBe(160_000_000n - first - second - (change?.amount ?? 0n))
+    expect(app.view.totals.balance).toBe(160_000_000n - first - second)
+    const { app: other } = await freshApp(chain, platform)
+    const third = await pay(other, OUTSIDE, 90_000_000n)
+    await app.core.refresh()
+    expect(app.view.totals.balance).toBe(70_000_000n - first - second - third)
   })
 
   test('comes back to the balance when the network dropped it or the answer is not known', async () => {

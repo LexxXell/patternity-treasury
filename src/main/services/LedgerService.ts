@@ -1,5 +1,4 @@
 import { CATEGORY_FUNDING, FUNDING_TYPES, type FundingType } from '../../shared/funding'
-import type { AddressSnapshot } from './WorkspaceStore'
 import type { Branch, CoreTx, Counterparty, LedgerEntry, ScopeTotals, Utxo } from '../../shared/types'
 
 export interface OwnedAddress {
@@ -31,16 +30,35 @@ export const outpoint = ({ txid, vout }: Pick<Utxo, 'txid' | 'vout'>): string =>
 
 const sum = (values: bigint[]): bigint => values.reduce((total, value) => total + value, 0n)
 
-/** A transaction signed here and accepted by the network, with the coins it spends */
+/** A transaction signed here, with the coins it spends */
 export interface OwnTransaction {
   entry: CoreTx
   inputs: string[]
+  /** The network took it, as far as this installation knows */
+  accepted: boolean
 }
 
 export interface CoreState {
   txs: CoreTx[]
   utxos: Utxo[]
-  addresses: Record<string, AddressSnapshot>
+}
+
+export interface Coins extends CoreState {
+  /** Own transactions that the source does not show completely */
+  waiting: Set<string>
+  /** Why the numbers may still change, null when they are certain */
+  doubt: string | null
+}
+
+const DOUBT = {
+  rivals: 'Two transactions spend the same coins and none of them is confirmed. Only one is counted',
+  unnamed: 'The source does not say which coins a transaction has spent, so some change is left out of the balance'
+}
+
+interface Node {
+  tx: CoreTx
+  inputs: string[]
+  seen: boolean
 }
 
 /** Pure accounting over transactions with inputs and outputs, every amount is an integer of the smallest unit */
@@ -48,75 +66,112 @@ export class LedgerService {
   /**
    * A data source needs some seconds to show a payment, and may show it for the recipient
    * first. What was signed here is known exactly, so it does not wait for the source.
-   * An output stops being added as soon as the source shows it, or anybody spending it.
+   * Only transactions that can exist together are counted, and no coin that one of them spends.
    */
-  withOwn ({ txs, utxos, addresses }: CoreState, own: OwnTransaction[], isOwned: (address: string) => boolean): { txs: CoreTx[], utxos: Utxo[], waiting: Set<string> } {
-    const seen = new Map(txs.map(tx => [tx.txid, tx]))
+  withOwn ({ txs, utxos }: CoreState, own: OwnTransaction[], isOwned: (address: string) => boolean): Coins {
+    const { nodes, dropped, rivals } = this.coexisting(txs, own, isOwned)
     const listed = new Set(utxos.map(outpoint))
-    const replaced = this.replaced(txs, own)
-    const live = own.filter(({ entry }) => !replaced.has(entry.txid))
-    const spent = new Set([...live.flatMap(({ inputs }) => inputs), ...txs.flatMap(({ inputs }) => inputs.flatMap(({ outpoint }) => outpoint ?? []))])
+    const spent = new Set(nodes.flatMap(({ inputs }) => inputs))
+    // A spending that does not name its coin: which change it took can only be guessed
+    const unnamed = new Set(nodes.flatMap(({ tx, seen }) => seen ? tx.inputs.flatMap(({ address, amount, outpoint }) => outpoint == null && address != null ? [`${address}:${amount}`] : []) : []))
+    const accepted = new Set(own.filter(({ accepted }) => accepted).map(({ entry }) => entry.txid))
     const waiting = new Set<string>()
     const outputs: Utxo[] = []
+    let guessed = false
 
-    for (const { entry: { txid, outputs: created }, inputs } of live) {
-      const tx = seen.get(txid)
-
-      if (tx == null || inputs.some(input => listed.has(input))) {
+    for (const { tx: { txid, height, outputs: created }, inputs, seen } of nodes.filter(({ tx }) => accepted.has(tx.txid))) {
+      if (!seen || inputs.some(input => listed.has(input))) {
         waiting.add(txid)
       }
 
       for (const { address, amount, index } of created) {
-        if (address == null || !isOwned(address)) {
+        const id = outpoint({ txid, vout: index })
+
+        if (address == null || !isOwned(address) || listed.has(id) || spent.has(id)) {
           continue
         }
 
-        const id = outpoint({ txid, vout: index })
-        const indexed = addresses[address]?.txids.includes(txid) === true
-
-        if (listed.has(id) || spent.has(id) || (indexed && tx?.height != null)) {
+        if (unnamed.has(`${address}:${amount}`)) {
+          guessed = true
           continue
         }
 
         waiting.add(txid)
-        outputs.push({ txid, vout: index, address, amount, height: tx?.height ?? null })
+        outputs.push({ txid, vout: index, address, amount, height })
       }
     }
 
     return {
-      txs: [...txs, ...live.map(({ entry }) => entry).filter(({ txid }) => !seen.has(txid))],
-      utxos: [...utxos, ...outputs].filter(utxo => !live.some(({ inputs }) => inputs.includes(outpoint(utxo)))),
-      waiting
+      txs: nodes.map(({ tx }) => tx),
+      // The source may still list a coin whose spending it already shows
+      utxos: [...utxos.filter(({ txid }) => !dropped.has(txid)), ...outputs].filter(utxo => !spent.has(outpoint(utxo))),
+      waiting,
+      doubt: rivals ? DOUBT.rivals : guessed ? DOUBT.unnamed : null
     }
   }
 
-  /** Own transactions that can not happen any more: another one took their coins, or they spend the output of such a transaction */
-  replaced (txs: CoreTx[], own: OwnTransaction[]): Set<string> {
-    const seen = new Map(txs.map(tx => [tx.txid, tx]))
-    const spenders = new Map<string, CoreTx[]>()
+  /**
+   * The transactions that can exist together. Of several that spend one coin the most certain
+   * stays: in a block, then locked, then shown by the source, then the one that leaves less.
+   * Without its parent a transaction can not exist either.
+   */
+  private coexisting (txs: CoreTx[], own: OwnTransaction[], isOwned: (address: string) => boolean): { nodes: Node[], dropped: Set<string>, rivals: boolean } {
+    const shown = new Set(txs.map(({ txid }) => txid))
+    const signed = new Map(own.map(({ entry, inputs }) => [entry.txid, inputs]))
+    const all: Node[] = [
+      ...[...new Map(txs.map(tx => [tx.txid, tx])).values()].map(tx => ({ tx, inputs: signed.get(tx.txid) ?? tx.inputs.flatMap(({ outpoint }) => outpoint ?? []), seen: true })),
+      ...own.filter(({ entry, accepted }) => accepted && !shown.has(entry.txid)).map(({ entry, inputs }) => ({ tx: entry, inputs, seen: false }))
+    ]
+    const certainty = ({ tx, seen }: Node): number => tx.height != null ? 3 : tx.instantLocked && seen ? 2 : seen ? 1 : 0
+    const kept = ({ tx }: Node): bigint => sum(tx.outputs.filter(({ address }) => address != null && isOwned(address)).map(({ amount }) => amount))
+    const ranked = all.map(node => ({ node, rank: certainty(node), kept: kept(node) }))
+      .sort((a, b) => b.rank - a.rank || (a.kept === b.kept ? (a.node.tx.txid < b.node.tx.txid ? -1 : 1) : a.kept < b.kept ? -1 : 1))
+    // Signed here, but the network does not have it: its change does not exist
+    const absent = own.filter(({ entry, accepted }) => !accepted && !shown.has(entry.txid)).map(({ entry }) => entry.txid)
+    const orphans = new Set<string>()
 
-    for (const tx of txs) {
-      for (const { outpoint } of tx.inputs) {
-        if (outpoint != null) {
-          spenders.set(outpoint, [...spenders.get(outpoint) ?? [], tx])
+    for (;;) {
+      const taken = new Map<string, number>()
+      const dropped = new Set([...absent, ...orphans])
+      let rivals = false
+
+      for (const { node: { tx, inputs }, rank } of ranked) {
+        if (dropped.has(tx.txid)) {
+          continue
         }
-      }
-    }
 
+        const winner = inputs.map(input => taken.get(input)).find(value => value != null)
+
+        if (winner != null && rank < 3) {
+          dropped.add(tx.txid)
+          rivals ||= winner < 3 && rank > 0
+          continue
+        }
+
+        inputs.forEach(input => taken.set(input, rank))
+      }
+
+      const next = all.filter(({ tx, inputs }) => tx.height == null && !dropped.has(tx.txid) && inputs.some(input => dropped.has(input.split(':')[0])))
+
+      if (next.length === 0) {
+        return { nodes: all.filter(({ tx }) => !dropped.has(tx.txid)), dropped, rivals }
+      }
+
+      next.forEach(({ tx }) => orphans.add(tx.txid))
+    }
+  }
+
+  /** Own transactions that can not happen any more: one of the given took their coins, or they spend the output of such a transaction */
+  replaced (txs: CoreTx[], own: Array<Pick<OwnTransaction, 'entry' | 'inputs'>>): Set<string> {
+    const spenders = new Map(txs.flatMap(({ txid, inputs }) => inputs.flatMap(({ outpoint }) => outpoint != null ? [[outpoint, txid] as const] : [])))
+    const happened = new Set(txs.map(({ txid }) => txid))
     const replaced = new Set<string>()
 
     for (let before = -1; before !== replaced.size;) {
       before = replaced.size
 
-      for (const { entry: { txid }, inputs } of own) {
-        const known = seen.get(txid)
-        const taken = inputs.some(input => replaced.has(input.split(':')[0]) ||
-          spenders.get(input)?.some(other => other.txid !== txid && (other.height != null || known == null)) === true)
-
-        if (known?.height == null && taken) {
-          replaced.add(txid)
-        }
-      }
+      own.filter(({ entry: { txid }, inputs }) => !happened.has(txid) && inputs.some(input => spenders.has(input) || replaced.has(input.split(':')[0])))
+        .forEach(({ entry }) => replaced.add(entry.txid))
     }
 
     return replaced

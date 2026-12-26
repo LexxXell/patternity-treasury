@@ -76,7 +76,7 @@ export class NameController {
       return `${label}.dash is requested, the masternodes vote now`
     }
 
-    const unfinished = workspace.assetLocks.find(lock => lock.projectId === projectId && lock.status !== 'done')
+    const unfinished = workspace.assetLocks.find(lock => lock.projectId === projectId && lock.status !== 'done' && lock.status !== 'discarded')
 
     if (unfinished != null) {
       await this.platform.runLock(session, unfinished, password)

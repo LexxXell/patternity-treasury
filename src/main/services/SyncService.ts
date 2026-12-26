@@ -1,4 +1,5 @@
 import type { LocalRecord, RecordKind, RemoteVersion } from '../../shared/types'
+import { unassignedAccount } from '../../shared/accounts'
 import { paddedLength } from './MetadataCipher'
 import { canonical } from './PlatformService'
 
@@ -87,20 +88,25 @@ export class SyncService {
       .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.updatedAt - b.updatedAt)
   }
 
-  /** A record waits while what it belongs to is in conflict: the other version may be another project */
+  /** A record waits while what it belongs to is in conflict or was not loaded: other installations could not place it */
   ready (pending: LocalRecord[], records: LocalRecord[]): LocalRecord[] {
-    const byId = new Map(records.map(record => [record.id, record]))
-    const blocked = (record: LocalRecord): boolean => {
-      const { projectId, addressId } = record.data as { projectId?: string | null, addressId?: string | null }
-
-      return record.conflict != null || [projectId, addressId].some(id => {
-        const parent = id != null ? byId.get(id) : undefined
-
-        return parent != null && blocked(parent)
-      })
-    }
+    const blocked = (record: LocalRecord): boolean =>
+      record.conflict != null || this.parents(record, records).some(parent => parent == null || blocked(parent))
 
     return pending.filter(record => !blocked(record))
+  }
+
+  lacksParent (record: LocalRecord, records: LocalRecord[]): boolean {
+    return this.parents(record, records).some(parent => parent == null || this.lacksParent(parent, records))
+  }
+
+  /** Only a project or an address of a lower level counts, so a malformed record can not make a circle */
+  private parents ({ kind, data }: LocalRecord, records: LocalRecord[]): Array<LocalRecord | undefined> {
+    const { projectId, addressId } = data as { projectId?: string | null, addressId?: string | null }
+    const project = kind !== 'project' && kind !== 'treasury' && projectId != null && unassignedAccount(projectId) == null ? [{ kind: 'project', id: projectId }] : []
+    const address = kind === 'proposal' && addressId != null ? [{ kind: 'address', id: addressId }] : []
+
+    return [...project, ...address].map(parent => records.find(record => record.id === parent.id && record.kind === parent.kind))
   }
 
   estimateFee (record: LocalRecord): bigint {

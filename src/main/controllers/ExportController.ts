@@ -1,5 +1,6 @@
 import type { Report, ReportScope } from '../../shared/api'
 import type { AddressView, CoreTx, LedgerEntry } from '../../shared/types'
+import { outpoint } from '../services/LedgerService'
 import type { TreasuryContext } from '../TreasuryContext'
 
 /** Builds CSV reports. A report of one project never names the others */
@@ -28,7 +29,8 @@ export class ExportController {
       .filter(entry => address == null || entry.addresses.includes(address.address))
     // Together with own payments that the data source does not show yet, as in the list
     const { txs } = this.context.coins(session.workspace)
-    const entries = address != null ? history.map(entry => this.forAddress(entry, address.address, txs)) : history
+    const dust = this.context.dust(session.workspace, this.context.owned(session.workspace))
+    const entries = address != null ? history.map(entry => this.forAddress(entry, address.address, txs, dust)) : history
     const { exporter } = this.context
     const transactions = (selected: LedgerEntry[]): string => exporter.transactions(selected, whole ? projectName : null)
     const projects = view.projects.filter(project => whole || project.id === projectId)
@@ -56,14 +58,17 @@ export class ExportController {
   }
 
   // The amounts of an entry describe the project, not one address of it
-  private forAddress (entry: LedgerEntry, address: string, txs: CoreTx[]): LedgerEntry {
+  private forAddress (entry: LedgerEntry, address: string, txs: CoreTx[], dust: Set<string>): LedgerEntry {
     const tx = txs.find(({ txid }) => txid === entry.txid)
 
     if (tx == null) {
       return entry
     }
 
-    const gained = tx.outputs.filter(output => output.address === address).reduce((sum, { amount }) => sum + amount, 0n)
+    const outputs = tx.outputs.filter(output => output.address === address)
+    const counted = outputs.filter(({ index }) => !dust.has(outpoint({ txid: tx.txid, vout: index })))
+    // Dust next to a real payment is left out as in the totals, on its own it is what the entry is about
+    const gained = (counted.length > 0 ? counted : outputs).reduce((sum, { amount }) => sum + amount, 0n)
     const spent = tx.inputs.filter(input => input.address === address).reduce((sum, { amount }) => sum + (amount ?? 0n), 0n)
 
     return spent === 0n

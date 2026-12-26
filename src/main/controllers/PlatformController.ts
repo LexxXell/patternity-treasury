@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { CoinSource } from '../../shared/api'
 import type { IdentityCandidate } from '../../shared/types'
-import { LOCK_POLL_MS, LOCK_TIMEOUT_MS, MIN_LOCK } from '../constants'
+import { LOCK_POLL_MS, LOCK_TIMEOUT_MS, MAX_COVER_PASSES, MIN_LOCK } from '../constants'
 import { mapLimit } from '../blockchains/dash/CoreService'
 import { outpoint } from '../services/LedgerService'
 import { isOwnerKind } from '../services/MetadataCipher'
@@ -164,10 +164,15 @@ export class PlatformController {
   coverAccounts = async (password: string): Promise<void> => {
     const session = this.context.requireSession()
 
-    do {
+    // What is still missing after that stays a warning of the balance, the next attempt goes on from there
+    for (let pass = 0; pass < MAX_COVER_PASSES && this.context.session === session; pass++) {
       await this.prepareAccounts(session, password)
       await this.core.refresh()
-    } while (this.context.needsAccounts(session.workspace))
+
+      if (!this.context.needsAccounts(session.workspace)) {
+        return
+      }
+    }
   }
 
   /**
@@ -200,7 +205,7 @@ export class PlatformController {
   }
 
   /** Creates the identity from Core funds. Runs a fresh discovery first */
-  register = async (input: { password: string, amount: bigint, source: CoinSource }): Promise<string> => await this.context.exclusive('spend', async () => {
+  register = async (input: { password: string, amount: bigint, source: CoinSource }): Promise<string> => await this.context.exclusive('spend', async generation => {
     const session = this.context.requireRecovered()
     const { workspace } = session
     this.assertLockable(workspace, input.amount)
@@ -215,12 +220,13 @@ export class PlatformController {
       throw new Error(`This recovery phrase already has the identity ${existing[0].id}, select it instead of creating a new one`)
     }
 
+    this.context.assertUnlocked(session, generation)
     const lock = await this.createLock(session, input, 'register', 0, null)
 
     return await this.runLock(session, lock, input.password)
   })
 
-  topUp = async (input: { password: string, amount: bigint, source: CoinSource }): Promise<string> => await this.context.exclusive('spend', async () => {
+  topUp = async (input: { password: string, amount: bigint, source: CoinSource }): Promise<string> => await this.context.exclusive('spend', async generation => {
     const session = this.context.requireRecovered()
     const { workspace } = session
     this.assertLockable(workspace, input.amount)
@@ -229,6 +235,7 @@ export class PlatformController {
       throw new Error('Create or select an identity first')
     }
 
+    this.context.assertUnlocked(session, generation)
     const lock = await this.createLock(session, input, 'topUp', workspace.assetLocks.filter(({ kind }) => kind === 'topUp').length, workspace.identity.id)
 
     return await this.runLock(session, lock, input.password)
@@ -239,18 +246,23 @@ export class PlatformController {
     const session = this.context.requireSession()
     const lock = session.workspace.assetLocks.find(lock => lock.id === id)
 
-    if (lock == null || lock.status === 'done') {
+    if (lock == null || lock.status === 'done' || lock.status === 'discarded') {
       throw new Error('There is nothing to continue')
     }
 
     return await this.runLock(session, lock, password)
   })
 
-  /** Releases the coins of a funding the network has never seen */
+  /** Releases the coins of a funding that will not happen. The record stays: if it happens after all, it can be continued */
   discardLock = async (id: string): Promise<void> => await this.context.exclusive('spend', async () => {
     const session = this.context.requireSession()
     const { workspace } = session
     const lock = workspace.assetLocks.find(lock => lock.id === id)
+
+    // The answer of the source may be old by now
+    if (lock?.status === 'broadcast') {
+      await this.core.refresh()
+    }
 
     // After it was sent only a proof releases the coins: a block with another transaction that took them
     if (lock == null || !(lock.status === 'signed' || (lock.status === 'broadcast' && this.context.replaced(workspace).has(lock.txid)))) {
@@ -261,7 +273,8 @@ export class PlatformController {
       throw new Error('The network already has this transaction, continue the operation instead')
     }
 
-    workspace.assetLocks = workspace.assetLocks.filter(({ id }) => id !== lock.id)
+    lock.status = 'discarded'
+    lock.error = null
     await this.context.persist(session)
   })
 
@@ -306,7 +319,8 @@ export class PlatformController {
       await this.pullOnly(session)
       const pending = this.context.sync.pending(workspace.records)
       const queue = this.context.sync.ready(pending, workspace.records)
-      const waiting = pending.filter(record => record.conflict == null && !queue.includes(record)).length
+      const waiting = pending.filter(record => record.conflict == null && !queue.includes(record))
+      const orphans = waiting.filter(record => this.context.sync.lacksParent(record, workspace.records)).length
       let nonce = await source.contractNonce(identityId, contractId)
 
       for (const record of queue) {
@@ -337,7 +351,8 @@ export class PlatformController {
 
       workspace.platform.lastSync = Date.now()
       workspace.platform.lastError = null
-      workspace.platform.lastResult = `Published ${published} change(s)` + (waiting > 0 ? `, ${waiting} wait for a conflict to be resolved` : '')
+      workspace.platform.lastResult = `Published ${published} change(s)` + (waiting.length > orphans ? `, ${waiting.length - orphans} wait for a conflict to be resolved` : '') +
+        (orphans > 0 ? `, ${orphans} wait for a project or an address that was not loaded` : '')
     } catch (error) {
       workspace.platform.lastError = `${published} change(s) published, then: ${(error as Error).message}`
       throw error
@@ -372,7 +387,10 @@ export class PlatformController {
       workspace.platform.credits = credits
       workspace.platform.lastPull = Date.now()
       workspace.platform.lastError = null
-      workspace.platform.unread = failed.length > 0 ? { ids: failed.map(({ id }) => id), message: failed[0].message } : null
+      // Forgotten only when it was read: an answer without the document proves nothing
+      const known = new Set(remote.map(({ id }) => id))
+      const unread = new Set([...workspace.platform.unread?.ids ?? [], ...failed.map(({ id }) => id)].filter(id => !known.has(id)))
+      workspace.platform.unread = unread.size > 0 ? { ids: [...unread], message: failed[0]?.message ?? workspace.platform.unread?.message ?? '' } : null
       workspace.platform.lastResult = `Loaded ${remote.length} record(s): ${merged.added} new, ${merged.updated} changed, ${merged.conflicts} in conflict` +
         (merged.missing > 0 ? `, ${merged.missing} not returned by Platform` : '')
 
@@ -439,17 +457,20 @@ export class PlatformController {
     const { network } = workspace
     const fundingPath = this.context.dash.keys.fundingPath(network, kind === 'register' ? 1 : 2, index)
 
+    let spent = 0n
+
     const lock = await this.context.withSeed(session, input.password, async (seed): Promise<StoredAssetLock> => {
       const { PrivateKeyWASM } = await import('pshenmic-dpp')
       const publicKey = PrivateKeyWASM.fromBytes(this.context.dash.keys.privateKey(seed, network, fundingPath), network).getPublicKey().bytes()
       const creditAddress = this.context.dash.keys.publicKeyAddress(publicKey, network)
       const built = this.core.build(workspace, input.source, (coins, changeFor) => this.context.dash.draftAssetLock(creditAddress, input.amount, coins, changeFor))
 
+      const { generation } = this.context
       await this.context.dash.verifyInputs(network, built.inputs)
+      this.context.assertUnlocked(session, generation)
       this.context.chargePin(session, input.password, built.fee)
-      const keys = this.core.signingKeys(workspace, seed, built.inputs)
-      const signed = this.context.dash.sign(network, built, keys)
-      keys.forEach(key => key.fill(0))
+      spent = input.amount + built.fee
+      const signed = this.core.sign(workspace, seed, built)
 
       this.core.takeChange(workspace, built.issued)
 
@@ -473,8 +494,16 @@ export class PlatformController {
     }, input.amount)
 
     // On the disk before the broadcast, otherwise a crash would lose the locked coins
+    const { quick } = session
     workspace.assetLocks.push(lock)
-    await this.context.persist(session)
+
+    try {
+      await this.context.persist(session)
+    } catch (error) {
+      workspace.assetLocks = workspace.assetLocks.filter(other => other !== lock)
+      this.context.refundPin(quick, input.password, spent)
+      throw error
+    }
 
     return lock
   }
@@ -591,7 +620,7 @@ export class PlatformController {
       throw new Error('At least 0.01 DASH is required')
     }
 
-    if (workspace.assetLocks.some(({ status }) => status !== 'done')) {
+    if (workspace.assetLocks.some(({ status }) => status !== 'done' && status !== 'discarded')) {
       throw new Error('A previous funding is not finished, continue it first')
     }
   }

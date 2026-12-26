@@ -87,8 +87,7 @@ export class TreasuryController {
     const vault = this.context.vault.parse(await this.context.store.readVault(id))
     const workspaceKey = await this.context.vault.openWorkspaceKey(vault, password)
 
-    await this.start(id, vault, workspaceKey)
-    await this.enablePin(password)
+    await this.enablePin(password, await this.start(id, vault, workspaceKey))
   }
 
   openWithKeyring = async (id: string): Promise<void> => {
@@ -138,8 +137,15 @@ export class TreasuryController {
 
   changePassword = async (current: string, next: string): Promise<void> => {
     const session = this.context.requireSession()
+    // Closing wipes the key of the session, a vault made of the wiped one would never open again
+    const workspaceKey = Uint8Array.from(session.workspaceKey)
+    const { network, fingerprint } = session.vault
     const secrets = await this.context.vault.openSecrets(session.vault, current)
-    const vault = await this.context.vault.create(session.vault.network, session.vault.fingerprint, secrets, session.workspaceKey, next)
+    const vault = await this.context.vault.create(network, fingerprint, secrets, workspaceKey, next).finally(() => workspaceKey.fill(0))
+
+    if (this.context.session !== session) {
+      throw new Error('The treasury was closed in the meantime, the password was not changed')
+    }
 
     await this.context.store.writeVault(session.id, vault)
     session.vault = vault
@@ -147,12 +153,14 @@ export class TreasuryController {
 
   setPin = async (password: string, pin: string, limit: bigint | null): Promise<void> => {
     const session = this.context.requireSession()
+    const { generation } = this.context
     const record = this.context.vault.createPin(pin, limit)
 
     // Before the change: a wrong password leaves everything as it was
     await this.context.vault.openSecrets(session.vault, password)
+    this.context.assertUnlocked(session, generation)
     session.workspace.pin = record
-    await this.enablePin(password)
+    await this.enablePin(password, generation)
     await this.context.persist(session)
   }
 
@@ -395,13 +403,17 @@ export class TreasuryController {
     }
   }
 
-  private async start (id: string, vault: VaultFile, workspaceKey: Uint8Array): Promise<void> {
+  /** Returns the generation of the new session, a lock from now on is noticed */
+  private async start (id: string, vault: VaultFile, workspaceKey: Uint8Array): Promise<number> {
     const workspace = await this.context.store.readWorkspace(id, workspaceKey)
     const stored = await this.context.store.readKeyring(id)
 
     this.context.close()
     this.context.session = { id, vault, workspaceKey, workspace, keyringEnabled: stored != null && stored.length > 0, signer: null, quick: null }
+    const { generation } = this.context
     await this.rememberOpening(id)
+
+    return generation
   }
 
   private assertMasterPassword (password: string): void {
@@ -411,11 +423,11 @@ export class TreasuryController {
   }
 
   /** The master password was just typed, so the PIN takes over from here */
-  private async enablePin (password: string): Promise<void> {
-    const session = this.context.requireSession()
+  private async enablePin (password: string, generation: number): Promise<void> {
+    const { session } = this.context
 
-    if (session.workspace.pin != null) {
-      (await this.context.seedByPassword(session, password)).fill(0)
+    if (session?.workspace.pin != null) {
+      (await this.context.seedByPassword(session, password, generation)).fill(0)
     }
   }
 

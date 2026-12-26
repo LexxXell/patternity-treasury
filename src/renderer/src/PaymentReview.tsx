@@ -30,7 +30,11 @@ export function PaymentReview (props: { preview: SendPreview, note: string, reci
     return (
       <Modal title='The payment may have been sent' onClose={props.onClose} footer={<button type='button' className='primary' onClick={props.onClose}>Done</button>}>
         <Notice tone='bad'>Do not pay again. The payment was given to the network, but the result could not be written to the disk. Free some space or check the disk, then refresh: the list of transactions shows whether it arrived.</Notice>
-        {txid != null && <dl className='facts'><dt>Transaction</dt><dd className='row tight'><span className='mono' title={txid}>{short(txid)}</span><Copy value={txid} /></dd></dl>}
+        <dl className='facts'>
+          <dt>Amount</dt><dd className='money strong'>{formatDash(preview.amount)} {symbol}</dd>
+          <dt>Recipient</dt><dd className='mono wrap'>{preview.recipient}</dd>
+          {txid != null && <><dt>Transaction</dt><dd className='row tight'><span className='mono' title={txid}>{short(txid)}</span><Copy value={txid} /></dd></>}
+        </dl>
       </Modal>
     )
   }

@@ -1,6 +1,7 @@
 import { RESERVE_ACCOUNT, VIEWER_URL } from '../../shared/constants'
 import type { CardDesign } from '../../shared/types'
 import { encodePrivateLink, encodeViewAccess } from '../../shared/viewLink'
+import { unassignedAccount } from '../../shared/accounts'
 import { ACCOUNT_GAP } from '../constants'
 import type { PlatformSigner, PlatformSource, ShareDocument, ShareWrite } from '../services/PlatformService'
 import type { ShareBody, ShareContext } from '../services/ShareService'
@@ -36,6 +37,8 @@ export class ShareController {
     if (sharing.links.some(link => link.label.toLowerCase() === label.toLowerCase())) {
       throw new Error('A link with this name already exists')
     }
+
+    await this.requireVisible(session.workspace)
 
     return await this.authorized(session, password, async signer => {
       const link: StoredLink = { secret: toHex(this.context.share.newSecret()), label, createdAt: Date.now(), state: 'publishing', documentId: null, revision: 1 }
@@ -85,6 +88,8 @@ export class ShareController {
       if (input.confirmation.trim() !== this.context.record(workspace, 'treasury', workspace.treasuryId)?.data.name) {
         throw new Error('Type the name of the treasury to confirm that everything becomes public')
       }
+
+      await this.requireVisible(workspace)
     }
 
     await this.authorized(session, input.password, async signer => {
@@ -155,6 +160,8 @@ export class ShareController {
     const session = this.requirePublished()
 
     await this.authorized(session, password, async signer => {
+      // Closing does not wait for records that can not be published
+      await this.reconcile(session, signer, true)
       await this.publishRecords(session)
       await this.reconcile(session, signer)
     })
@@ -180,8 +187,7 @@ export class ShareController {
     await this.context.withSeed(session, password, async () => {})
 
     // A few more than needed, so the link also shows the next projects
-    const projects = this.context.recordsOf(workspace, 'project').map(({ data }) => data.accountIndex)
-    const last = Math.max(RESERVE_ACCOUNT, ...projects) + ACCOUNT_GAP
+    const last = this.context.highestAccount(workspace) + ACCOUNT_GAP
     const accounts = xpubs.slice(0, last + 1).map((xpub, account) => ({ account, ...this.context.dash.keys.accountPublicKey(xpub, network) }))
 
     return `${VIEWER_URL}#${encodeViewAccess({ network, identityId: identity.id, contractId, treasuryId, metadataKey, accounts })}`
@@ -221,6 +227,30 @@ export class ShareController {
     }
   }
 
+  /** The records carry the keys of the projects, so money of an account without one would be missing without a word */
+  private assertVisible (workspace: Workspace): void {
+    const hidden = this.hiddenAccounts(workspace)
+
+    if (hidden.length > 0) {
+      throw new Error(`The link would not show all the money: ${hidden.join(', ')}. Send it to the reserve or to a project first`)
+    }
+  }
+
+  /** The project of such an account may exist and only wait to be loaded */
+  private async requireVisible (workspace: Workspace): Promise<void> {
+    if (this.hiddenAccounts(workspace).length > 0) {
+      await this.platform.pull()
+      this.assertVisible(workspace)
+    }
+  }
+
+  private hiddenAccounts (workspace: Workspace): string[] {
+    const owned = this.context.owned(workspace)
+    const accounts = this.context.coins(workspace, owned).utxos.map(({ address }) => owned.get(address)?.projectId ?? null).filter(id => unassignedAccount(id) != null)
+
+    return [...new Set(accounts)].map(id => this.context.projectName(workspace, id))
+  }
+
   /** A link without the published keys would hide money, or not open at all */
   private assertKeysPublished (workspace: Workspace): void {
     const treasury = this.context.record(workspace, 'treasury', workspace.treasuryId)
@@ -252,13 +282,18 @@ export class ShareController {
   }
 
   /** Platform first, then only what it lacks: a repeated call never writes twice */
-  private async reconcile (session: Session, signer: PlatformSigner): Promise<void> {
+  private async reconcile (session: Session, signer: PlatformSigner, closingOnly: boolean = false): Promise<void> {
     const { sharing } = session.workspace
 
     await this.context.exclusive('share', async () => {
       try {
         await this.pull(session)
-        await this.push(session, signer)
+        await this.pushClosed(session, signer)
+
+        if (!closingOnly) {
+          await this.pushOpen(session, signer)
+        }
+
         sharing.lastError = null
       } catch (error) {
         sharing.lastError = (error as Error).message
@@ -336,12 +371,16 @@ export class ShareController {
     }
   }
 
-  private async push (session: Session, signer: PlatformSigner): Promise<void> {
+  /** Before anything is published: taking access away never waits for something else */
+  private async pushClosed (session: Session, signer: PlatformSigner): Promise<void> {
     const { workspace } = session
     const { sharing } = workspace
     const { share } = this.context
     const place = this.requirePlace(workspace)
-    const body = this.body(workspace)
+
+    if (sharing.public?.enabled === false) {
+      await this.pushPublic(session, signer, place)
+    }
 
     for (const link of sharing.links.filter(({ state }) => state === 'closing')) {
       if (link.documentId != null) {
@@ -354,9 +393,18 @@ export class ShareController {
       sharing.links = sharing.links.filter(item => item !== link)
       await this.context.persist(session)
     }
+  }
+
+  private async pushOpen (session: Session, signer: PlatformSigner): Promise<void> {
+    const { workspace } = session
+    const { sharing } = workspace
+    const { share } = this.context
+    const place = this.requirePlace(workspace)
+    const body = this.body(workspace)
 
     if (sharing.links.some(({ state }) => state === 'publishing') || (sharing.public?.dirty === true && sharing.public.enabled)) {
       this.assertKeysPublished(workspace)
+      this.assertVisible(workspace)
     }
 
     for (const link of sharing.links.filter(({ state }) => state === 'publishing')) {
@@ -377,6 +425,13 @@ export class ShareController {
       await this.context.persist(session)
     }
 
+    await this.pushPublic(session, signer, place)
+  }
+
+  private async pushPublic (session: Session, signer: PlatformSigner, place: Place): Promise<void> {
+    const { workspace } = session
+    const { sharing } = workspace
+    const { share } = this.context
     const open = sharing.public
 
     if (open?.dirty !== true) {
@@ -387,7 +442,7 @@ export class ShareController {
       publicId: fromHex(open.publicId),
       treasuryId: fromHex(workspace.treasuryId),
       salt: fromHex(open.salt),
-      ...(open.enabled ? { payload: share.encodeBody(body) } : {})
+      ...(open.enabled ? { payload: share.encodeBody(this.body(workspace)) } : {})
     })
 
     if (open.documentId != null) {

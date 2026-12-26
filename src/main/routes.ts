@@ -197,7 +197,7 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
     },
     'report.save': {
       schema: z.strictObject({
-        report: z.enum(['projects', 'addresses', 'balances', 'transactions', 'incoming', 'dao', 'expenses']),
+        report: z.enum(['projects', 'addresses', 'balances', 'transactions', 'incoming', 'funding', 'dao', 'expenses']),
         scope: z.strictObject({ projectId: id.nullable().optional(), addressId: id.optional() })
       }),
       run: async ({ report, scope }) => {

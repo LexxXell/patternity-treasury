@@ -309,7 +309,7 @@ export interface SendView {
 
 export type SendStatus = 'broadcasting' | 'unknown' | 'sent' | 'discarded'
 
-export type AssetLockStatus = 'signed' | 'broadcast' | 'proved' | 'done'
+export type AssetLockStatus = 'signed' | 'broadcast' | 'proved' | 'done' | 'discarded'
 
 export interface AssetLockView {
   id: string

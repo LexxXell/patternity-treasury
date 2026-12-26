@@ -90,6 +90,12 @@ describe('NDK', () => {
     expect(ndk.fingerprint('record-index', 'mainnet')).toMatchInlineSnapshot(`"c4ef255b8b7a1611"`)
     expect(ndk.fingerprint('share-management', 'mainnet')).toMatchInlineSnapshot(`"faf6c917f3e04378"`)
     expect(ndk.fingerprint('backup-encryption', 'mainnet')).toMatchInlineSnapshot(`"bd2e5e73bbcdf8e2"`)
+    expect(ndk.fingerprint('contact-encryption', 'mainnet')).toMatchInlineSnapshot(`"1109d6393a8e26b8"`)
+    expect(ndk.fingerprint('metadata-encryption', 'testnet')).toMatchInlineSnapshot(`"cc19244572b021f9"`)
+    expect(ndk.fingerprint('record-index', 'testnet')).toMatchInlineSnapshot(`"37175e4148e1bfd6"`)
+    expect(ndk.fingerprint('share-management', 'testnet')).toMatchInlineSnapshot(`"6ea695dd2ce3b75d"`)
+    expect(ndk.fingerprint('backup-encryption', 'testnet')).toMatchInlineSnapshot(`"ecffc7849d5c45da"`)
+    expect(ndk.fingerprint('contact-encryption', 'testnet')).toMatchInlineSnapshot(`"c81114a840170df9"`)
   })
 
   test('keys are deterministic and separated by purpose, network, generation and payment keys', () => {

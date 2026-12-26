@@ -14,8 +14,8 @@ const PURPOSE = 'Donations'
  * by a configured identity. Everything after that is an ordinary payment of CoreController.
  */
 export class DonationController {
-  /** The newest revision seen of every document of the recipient, until the application is closed */
-  private readonly revisions = new Map<string, number>()
+  /** The newest revision seen of every document, by the question that was asked, until the application is closed */
+  private readonly revisions = new Map<string, Map<string, number>>()
 
   constructor (
     private readonly context: TreasuryContext,
@@ -68,7 +68,7 @@ export class DonationController {
 
     const documents = await this.context.platformSource(network).shareDocuments(shareContractId, { ownerId: identityId, documentType: 'publicAccess' })
     const document = documents.find(({ ownerId, properties }) => ownerId === identityId && Buffer.from(properties.treasuryId).toString('hex') === treasuryId)
-    this.assertNotOlder(document != null ? [document] : [])
+    this.assertNotOlder(`${network}/access`, document != null ? [document] : [])
     const access = document != null ? this.context.share.openPublic(network, shareContractId, document) : null
 
     if (access == null) {
@@ -83,12 +83,15 @@ export class DonationController {
   }
 
   /** A node behind the network could bring back an address that is not in use any more */
-  private assertNotOlder (documents: Array<{ documentId: string, revision: number }>): void {
-    if (documents.some(({ documentId, revision }) => revision < (this.revisions.get(documentId) ?? 0))) {
+  private assertNotOlder (question: string, documents: Array<{ documentId: string, revision: number }>): void {
+    const answer = new Map(documents.map(({ documentId, revision }) => [documentId, revision]))
+
+    // The application never deletes a document, so a missing one is an older state as well
+    if ([...this.revisions.get(question) ?? []].some(([documentId, revision]) => (answer.get(documentId) ?? 0) < revision)) {
       throw new Error('Dash Platform returned an older state than before, try again in a minute')
     }
 
-    documents.forEach(({ documentId, revision }) => this.revisions.set(documentId, revision))
+    this.revisions.set(question, answer)
   }
 
   /** The newest address in use with the purpose Donations. It has to follow from the published key of its account */
@@ -101,7 +104,7 @@ export class DonationController {
       throw new Error('The donation address of Patternity can not be verified')
     }
 
-    this.assertNotOlder(owned)
+    this.assertNotOlder(`${network}/records`, owned)
     const key = Uint8Array.from(Buffer.from(metadataKey, 'hex'))
     const read = ({ recordId, payload }: PlatformDocument): Array<{ id: string, kind: string, data: unknown }> => {
       // Contacts are for the owner only

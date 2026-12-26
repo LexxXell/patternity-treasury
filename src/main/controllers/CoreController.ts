@@ -2,13 +2,19 @@ import { randomUUID } from 'node:crypto'
 import type { CoinSource } from '../../shared/api'
 import type { SendPreview, SendResult, Utxo } from '../../shared/types'
 import { uncoveredProjects } from '../../shared/viewLink'
-import type { ChangeFor, Draft } from '../blockchains/BlockchainAdapter'
+import type { ChangeFor, Draft, SignedTransaction } from '../blockchains/BlockchainAdapter'
 import { SEND_VISIBLE_MS } from '../constants'
 import { outpoint } from '../services/LedgerService'
 import type { StoredSend, Workspace } from '../services/WorkspaceStore'
 import type { Session, TreasuryContext } from '../TreasuryContext'
 
+const NOT_SHOWN = 'The network does not show this payment'
+const REPLACED = 'Another transaction has spent the same coins, this payment can not happen any more'
+const ORPHAN = 'It spends the change of an earlier payment that the network does not show. Resend that one first'
+
 interface PreparedSend extends Draft {
+  /** Who pays and who gets the change, as the user has seen it */
+  parties: string
   sessionId: string
   recipient: string
   amount: bigint
@@ -65,6 +71,11 @@ export class CoreController {
         }
 
         const seen = new Set(result.txs.map(tx => tx.txid))
+        // Released here, yet it happened: it has to be finished
+        workspace.assetLocks.filter(lock => (lock.status === 'signed' || lock.status === 'discarded') && seen.has(lock.txid)).forEach(lock => {
+          lock.status = 'broadcast'
+          lock.error = null
+        })
         workspace.sends.filter(send => seen.has(send.txid)).forEach(send => {
           send.status = 'sent'
           send.error = null
@@ -72,13 +83,9 @@ export class CoreController {
         // Accepted by a node and dropped later: otherwise its coins would stay reserved without a word
         workspace.sends.filter(send => send.status === 'sent' && !seen.has(send.txid) && Date.now() - (send.broadcastAt ?? send.createdAt) > SEND_VISIBLE_MS).forEach(send => {
           send.status = 'unknown'
-          send.error = 'The network does not show this payment'
+          send.error = NOT_SHOWN
         })
-        const replaced = this.context.replaced(workspace)
-        workspace.sends.filter(send => replaced.has(send.txid) && send.status !== 'discarded').forEach(send => {
-          send.status = 'unknown'
-          send.error = 'Another transaction has spent the same coins, this payment can not happen any more'
-        })
+        this.explain(workspace, seen)
       } catch (error) {
         // The last known state stays as it is, only its age is visible
         workspace.core.lastError = (error as Error).message
@@ -89,6 +96,25 @@ export class CoreController {
         }
       }
     })
+  }
+
+  /** Told anew every time: the transaction that took the coins may disappear as well */
+  private explain (workspace: Workspace, seen: Set<string>): void {
+    const replaced = this.context.replaced(workspace)
+
+    for (const send of workspace.sends.filter(({ status, txid }) => status !== 'discarded' && !seen.has(txid))) {
+      const parents = workspace.sends.filter(other => other.status !== 'sent' && !seen.has(other.txid) && send.inputs.some(input => input.startsWith(`${other.txid}:`)))
+
+      if (replaced.has(send.txid)) {
+        send.status = 'unknown'
+        send.error = REPLACED
+      } else if (parents.length > 0) {
+        send.status = 'unknown'
+        send.error = ORPHAN
+      } else if (send.error === REPLACED || send.error === ORPHAN) {
+        send.error = NOT_SHOWN
+      }
+    }
   }
 
   /** The coins of the chosen projects, or only of the chosen addresses, that may be spent now */
@@ -157,7 +183,17 @@ export class CoreController {
     }
   }
 
-  signingKeys (workspace: Workspace, seed: Uint8Array, inputs: Utxo[]): Uint8Array[] {
+  sign (workspace: Workspace, seed: Uint8Array, draft: Draft): SignedTransaction {
+    const keys = this.signingKeys(workspace, seed, draft.inputs)
+
+    try {
+      return this.context.chain.sign(workspace.network, draft, keys)
+    } finally {
+      keys.forEach(key => key.fill(0))
+    }
+  }
+
+  private signingKeys (workspace: Workspace, seed: Uint8Array, inputs: Utxo[]): Uint8Array[] {
     const owned = this.context.owned(workspace)
 
     return inputs.map(input => {
@@ -194,7 +230,7 @@ export class CoreController {
 
     const id = randomUUID()
     this.prepared.clear()
-    this.prepared.set(id, { ...built, sessionId: session.id, recipient, amount: input.amount, note: input.note, category: input.category })
+    this.prepared.set(id, { ...built, parties: this.parties(workspace, built), sessionId: session.id, recipient, amount: input.amount, note: input.note, category: input.category })
 
     return {
       id,
@@ -211,7 +247,15 @@ export class CoreController {
     }
   }
 
-  confirmSend = async (id: string, password: string): Promise<SendResult> => await this.context.exclusive('spend', async () => {
+  /** The names of the accounts behind the coins. A synchronization may bring the project of one */
+  private parties (workspace: Workspace, { inputs, change, changeAddress }: Draft): string {
+    const owned = this.context.owned(workspace)
+    const nameOf = (address: string): string => this.context.projectName(workspace, owned.get(address)?.projectId ?? null)
+
+    return JSON.stringify([inputs.map(({ address }) => nameOf(address)), change > 0n ? nameOf(changeAddress) : null])
+  }
+
+  confirmSend = async (id: string, password: string): Promise<SendResult> => await this.context.exclusive('spend', async generation => {
     const session = this.context.requireRecovered()
     const { workspace } = session
     const prepared = this.prepared.get(id)
@@ -227,14 +271,16 @@ export class CoreController {
       throw new Error('The selected coins are not available any more, prepare the payment again')
     }
 
-    await this.context.chain.verifyInputs(workspace.network, prepared.inputs)
-    const signed = await this.context.withSeed(session, password, async seed => {
-      const keys = this.signingKeys(workspace, seed, prepared.inputs)
-      const signed = this.context.chain.sign(workspace.network, prepared, keys)
-      keys.forEach(key => key.fill(0))
+    if (this.parties(workspace, prepared) !== prepared.parties) {
+      this.prepared.delete(id)
+      throw new Error('The projects have changed since the review, go back and check the payment again')
+    }
 
-      return signed
-    }, prepared.amount + prepared.fee)
+    await this.context.chain.verifyInputs(workspace.network, prepared.inputs)
+    this.context.assertUnlocked(session, generation)
+    const spend = prepared.amount + prepared.fee
+    const signed = await this.context.withSeed(session, password, async seed => this.sign(workspace, seed, prepared), spend)
+    const { quick } = session
 
     // A prepared payment is signed once
     this.prepared.delete(id)
@@ -256,8 +302,10 @@ export class CoreController {
 
     this.takeChange(workspace, prepared.issued)
 
+    const noteId = this.context.recordId(workspace, `tx:${send.txid}`)
+
     if (prepared.note !== '' || prepared.category !== '') {
-      this.context.putRecord(workspace, 'txNote', this.context.recordId(workspace, `tx:${send.txid}`),
+      this.context.putRecord(workspace, 'txNote', noteId,
         { txid: send.txid, note: prepared.note, category: prepared.category, projectId: null })
     }
 
@@ -265,8 +313,10 @@ export class CoreController {
     try {
       await this.context.persist(session)
     } catch (error) {
-      // Nothing left this computer, so the payment does not exist
+      // Nothing left this computer, so the payment does not exist. Only its change address stays taken
       workspace.sends = workspace.sends.filter(other => other !== send)
+      workspace.records = workspace.records.filter(record => record.id !== noteId)
+      this.context.refundPin(quick, password, spend)
       throw error
     }
 
@@ -319,6 +369,7 @@ export class CoreController {
       // An error is not a proof of failure: the node may have relayed the payment
       const known = await this.isKnown(session.workspace, send.txid).catch(() => false)
       send.status = known ? 'sent' : 'unknown'
+      send.broadcastAt = known ? Date.now() : send.broadcastAt
       send.error = known ? null : (error as Error).message
     }
 

@@ -196,9 +196,10 @@ Payments are broadcast through DAPI. Dashscan shows them some seconds later, not
 sides at once. Until then the balance and the history are its last state plus the payments signed
 here that the network accepted (`LedgerService.withOwn`), and it is asked every 10 seconds. A
 payment that does not appear in 15 minutes after the last broadcast becomes unknown and its coins
-return to the balance, but stay reserved until it is resent or discarded. Change that any
-transaction in the history has spent is never added, and an own payment whose coins another one
-took is dropped at once. A confirmed history deeper than 100 blocks is
+return to the balance, but stay reserved until it is resent or discarded. Only
+transactions that can exist together are counted: of several that spend one coin the most certain
+stays (in a block, then locked, then shown by the source), and nothing is counted whose parent
+does not exist. No coin that one of them has spent is counted or offered. A confirmed history deeper than 100 blocks is
 not requested again.
 
 ---

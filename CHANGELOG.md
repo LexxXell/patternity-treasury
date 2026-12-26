@@ -26,6 +26,8 @@ released as packages.
 - A project can return the change of its payments to the same address, so a published address keeps showing the real balance. Off by default, needs the master password.
 - Fixed after an audit: money of projects beyond the first 23 is found right after a recovery, texts too long for Platform are refused at once, a payment dropped by the network can be sent again, a closed link never looks open. The whole list is in `docs/SECURITY.md`.
 - Fixed after a second review: money of accounts without a project is never spent as the reserve, change is not counted twice, a conversion that the network forgot can be continued, the recovery phrase finds more than 24 accounts, a failed disk does not look like a failed payment, links always carry the keys of all projects. The whole list is in `docs/SECURITY.md`.
+- Fixed after a third review: payments that can not exist together are never added up, a discarded conversion can still be continued, closing public access does not wait for anything, a link is refused while it would hide money, a lock during an operation stops it before the signature. The report of funding sources can be saved again.
+- Discarding a payment or a conversion asks first. Balances show what is available and what is pending or reserved.
 - Changed: in a payment of several projects the change stays with a project that pays. Testnet is preselected for a new treasury.
 - The link as a picture with a QR code: save it, copy it, or give it an own design in HTML and CSS.
 

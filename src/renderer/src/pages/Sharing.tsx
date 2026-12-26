@@ -36,13 +36,16 @@ export function Sharing () {
   }
 
   const ready = view.platform.initialized
+  const shared = sharing.links.length > 0 || sharing.public?.state === 'active'
+  const hidden = view.unassigned.some(({ totals }) => totals.balance > 0n)
 
   return (
     <>
       {!ready && <Notice tone='info'>Publish the records under Dash Platform first, the viewer reads them from there.</Notice>}
       {(sharing.lastError ?? loading.error) != null && <Notice tone='bad'>{sharing.lastError ?? loading.error}</Notice>}
       {unfinished && <Notice tone='warn'><div className='spread'><span>Not every change has reached Platform.</span><button className='small' onClick={() => setDialog({ kind: 'retry' })}>Try again</button></div></Notice>}
-      {ready && view.platform.pending.length > 0 && (sharing.links.length > 0 || sharing.public?.state === 'active') && <Notice tone='info'>The viewers do not see your latest changes until you publish them under Settings, Dash Platform.</Notice>}
+      {hidden && shared && <Notice tone='warn'>The viewers do not see all the money: an account without a project holds some. Open Wallets and send it to the reserve or to a project.</Notice>}
+      {ready && view.platform.pending.length > 0 && shared && <Notice tone='info'>The viewers do not see your latest changes until you publish them under Settings, Dash Platform.</Notice>}
 
       <Card title='Private links' className='flush' actions={<button disabled={!ready} onClick={() => setDialog({ kind: 'create' })}>New link…</button>}>
         <p className='soft'>Opens the whole treasury in a browser for everyone who has the link: balances, projects, history and notes, without the possibility to pay. New projects appear by themselves.</p>

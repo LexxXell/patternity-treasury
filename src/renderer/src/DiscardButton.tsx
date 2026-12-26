@@ -28,7 +28,7 @@ export function DiscardButton (props: { item: SendView | AssetLockView, action: 
 
       await call('platform.discardLock', { id: item.id })
 
-      return 'The local conversion record was discarded. Check the transaction before starting another conversion.'
+      return 'The coins were released. If the conversion still happens, it comes back here and can be continued.'
     })
 
     if (done) {
@@ -49,7 +49,7 @@ export function DiscardButton (props: { item: SendView | AssetLockView, action: 
           <Notice tone='warn'>
             {payment
               ? 'Discarding releases the coins on this computer. It cannot cancel a payment on the network. The original payment may still confirm. Paying again could pay the recipient twice.'
-              : 'Discarding removes the record you need to continue this conversion. It cannot reverse a transaction on the network. If the conversion later confirms, you may be unable to claim the credits.'}
+              : 'Discarding releases the coins on this computer. It cannot reverse a transaction on the network. If the conversion still confirms, it comes back to this page and you can continue it.'}
           </Notice>
           <dl className='facts'>
             <dt>Amount</dt><dd className='money strong'>{shortDash(item.amount)} {asset.symbol}</dd>

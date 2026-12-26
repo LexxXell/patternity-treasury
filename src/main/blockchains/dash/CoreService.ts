@@ -1,6 +1,6 @@
 import { InstantLock, Transaction, DashCoreSDK } from 'dash-core-sdk'
 import type { Branch, CoreTx, Network, Utxo } from '../../../shared/types'
-import { ACCOUNT_GAP, ADDRESS_CHUNK, DASHSCAN_URLS, FINAL_CONFIRMATIONS, GAP_LIMIT, MAX_PAGES, PAGE_LIMIT, REQUEST_TIMEOUT_MS, RETRY_DELAYS_MS } from '../../constants'
+import { ACCOUNT_GAP, ADDRESS_CHUNK, DASHSCAN_URLS, FINAL_CONFIRMATIONS, GAP_LIMIT, MAX_NEW_ADDRESSES, MAX_PAGES, PAGE_LIMIT, REQUEST_TIMEOUT_MS, RETRY_DELAYS_MS } from '../../constants'
 import type { AddressSnapshot } from '../../services/WorkspaceStore'
 import type { ScanRequest, ScanResult } from '../BlockchainAdapter'
 
@@ -305,6 +305,10 @@ export class CoreService {
         infos.set(info.address, info)
 
         if (info.txCount > 0 || withOutputs.has(info.address)) {
+          if (index - Math.max(request.knownIndexes[key] ?? 0, 0) > MAX_NEW_ADDRESSES) {
+            throw new Error('Core data source reports too many used addresses, the answer can not be right')
+          }
+
           lastUsed[key] = Math.max(lastUsed[key] ?? -1, index)
           usedAccounts.add(account)
         }
@@ -315,14 +319,6 @@ export class CoreService {
   async scan (source: CoreSource, request: ScanRequest): Promise<Omit<ScanResult, 'warning'>> {
     const before = await source.tip()
     const { infos, utxos, lastUsed, accounts } = await this.discover(source, request)
-    const highest = Math.max(0, ...utxos.map(({ height }) => height ?? 0))
-    // A block may arrive during the scan
-    const tip = highest > before ? await source.tip() : before
-
-    if (highest > tip) {
-      throw new Error('Core data source returned an output above the end of the chain')
-    }
-
     const watched = new Set(request.watch)
     const previousTxs = new Map(request.previous.txs.map(tx => [tx.txid, tx]))
     const txs = new Map<string, CoreTx>()
@@ -342,8 +338,8 @@ export class CoreService {
       const settled = unchanged && previous.txids.length > 0 && previous.txids.length >= info.txCount && previous.txids.every(txid => {
         const height = previousTxs.get(txid)?.height
 
-        return height != null && tip - height + 1 >= FINAL_CONFIRMATIONS
-      })
+        return height != null && before - height + 1 >= FINAL_CONFIRMATIONS
+      }) && previous.txids.every(txid => this.namesCoins(previousTxs.get(txid) as CoreTx))
 
       // Recent transactions are always read again: they may be reorganized
       const history = settled ? previous.txids.map(txid => previousTxs.get(txid) as CoreTx) : await source.transactions(info.address)
@@ -356,7 +352,20 @@ export class CoreService {
       return [info.address, { txCount: info.txCount, balance: info.balance, utxos: outputs, txids: [...new Set(history.map(tx => tx.txid))] }]
     })
 
+    const highest = [...utxos, ...txs.values()].reduce((top, { height }) => Math.max(top, height ?? 0), 0)
+    // A block may arrive during the scan
+    const tip = highest > before ? await source.tip() : before
+
+    if (highest > tip) {
+      throw new Error('Core data source returned a transaction above the end of the chain')
+    }
+
     return { tip, addresses: Object.fromEntries(snapshots.filter(snapshot => snapshot != null)), txs: [...txs.values()], utxos, lastUsed, accounts }
+  }
+
+  /** Histories stored by earlier versions do not tell which coins were spent */
+  private namesCoins ({ inputs }: CoreTx): boolean {
+    return inputs.every(({ address, outpoint }) => address == null || outpoint != null)
   }
 
   /** Compares the history with the reported balances, null when they agree */

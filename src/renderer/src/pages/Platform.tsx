@@ -10,7 +10,7 @@ type Dialog = 'register' | 'topUp' | 'find' | 'contract' | 'registerContract' | 
 const KINDS = { treasury: 'Treasury', project: 'Project', address: 'Address', proposal: 'Funding source', txNote: 'Note of a transaction', contact: 'Contact' }
 /** Measured on testnet, see docs/ARCHITECTURE.md */
 const RECORD_CREDITS = 40_000_000n
-const LOCK_STATUS = { signed: 'Signed, not sent', broadcast: 'Waiting for the network lock', proved: 'Locked, not credited yet', done: 'Done' }
+const LOCK_STATUS = { signed: 'Signed, not sent', broadcast: 'Waiting for the network lock', proved: 'Locked, not credited yet', done: 'Done', discarded: 'Discarded' }
 
 export function Platform () {
   const view = useTreasury()
@@ -19,7 +19,7 @@ export function Platform () {
   const [dialog, setDialog] = useState<Dialog>(null)
   const [resuming, setResuming] = useState<string | null>(null)
   const conflicts = platform.pending.filter(item => item.conflict != null)
-  const locks = view.assetLocks.filter(lock => lock.status !== 'done')
+  const locks = view.assetLocks.filter(lock => lock.status !== 'done' && lock.status !== 'discarded')
   const ready = platform.identityId != null && platform.contractId != null
   const publishable = platform.pending.length - conflicts.length
   const incomplete = platform.unread > 0 && platform.pending.length === 0 && platform.initialized

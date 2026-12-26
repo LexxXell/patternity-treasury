@@ -1,16 +1,16 @@
 import { CONTRACT_REGISTRY, DONATION_REGISTRY, PIN_ATTEMPTS, RESERVE_ACCOUNT, SHARE_CONTRACT_REGISTRY, VIEWER_URL } from '../shared/constants'
-import type { AddressData, AddressView, AppState, Branch, CoreTx, FundingSourceView, LocalRecord, Network, PinView, Price, RecordData, RecordDataMap, RecordKind, SharingView, TreasuryData, TreasuryView, Utxo } from '../shared/types'
+import type { AddressData, AddressView, AppState, Branch, FundingSourceView, LocalRecord, Network, PinView, Price, RecordData, RecordDataMap, RecordKind, SharingView, TreasuryData, TreasuryView, Utxo } from '../shared/types'
 import type { DonationConfig } from '../shared/donation'
 import { unassignedAccount, unassignedId, unknownProject } from '../shared/accounts'
 import { fundingType, PURPOSE_FUNDING, type FundingType } from '../shared/funding'
 import { encodePublicLink } from '../shared/viewLink'
-import { ACCOUNT_GAP, GAP_LIMIT, SEND_VISIBLE_MS, XPUB_POOL } from './constants'
+import { ACCOUNT_GAP, FINAL_CONFIRMATIONS, GAP_LIMIT, SEND_VISIBLE_MS, XPUB_POOL } from './constants'
 import type { BlockchainAdapter } from './blockchains/BlockchainAdapter'
 import type { CoreSource } from './blockchains/dash/CoreService'
 import { DashAdapter } from './blockchains/dash/DashAdapter'
 import { ExportService } from './services/ExportService'
 import { KeyService } from './services/KeyService'
-import { LedgerService, outpoint, type OwnedMap, type OwnTransaction, type TxAnnotation } from './services/LedgerService'
+import { LedgerService, outpoint, type Coins, type OwnedMap, type OwnTransaction, type TxAnnotation } from './services/LedgerService'
 import { MetadataCipher, type PayloadContext } from './services/MetadataCipher'
 import { NdkService, type NdkPurpose } from './services/NdkService'
 import { PlatformService, SdkPlatformSource, type PlatformSigner, type PlatformSource } from './services/PlatformService'
@@ -147,10 +147,11 @@ export class TreasuryContext {
     this.options.onChange?.()
   }
 
-  /** Operations of one lane run one after another, e.g. two synchronizations */
-  async exclusive<T> (lane: string, work: () => Promise<T>): Promise<T> {
+  /** Operations of one lane run one after another, e.g. two synchronizations. The work gets the generation of the moment it was asked for */
+  async exclusive<T> (lane: string, work: (generation: number) => Promise<T>): Promise<T> {
     const previous = this.lanes.get(lane) ?? Promise.resolve()
-    const run = previous.catch(() => {}).then(work)
+    const { generation } = this
+    const run = previous.catch(() => {}).then(async () => await work(generation))
     this.lanes.set(lane, run.catch(() => {}))
     this.running++
 
@@ -172,10 +173,12 @@ export class TreasuryContext {
    */
   async withSeed<T> (session: Session, secret: string, work: (seed: Uint8Array) => Promise<T>, spend: bigint = 0n): Promise<T> {
     const byPin = isPin(secret)
+    const { generation } = this
     const seed = byPin ? this.seedByPin(session, secret, spend) : await this.seedByPassword(session, secret)
     const { quick } = session
 
     try {
+      this.assertUnlocked(session, generation)
       // Whenever the seed is at hand: the accounts beyond the known ones can be scanned from now on
       this.extendAccounts(session.workspace, seed)
 
@@ -192,9 +195,18 @@ export class TreasuryContext {
     }
   }
 
-  /** Checks the master password. With a PIN set, the PIN works from now on with a fresh limit */
-  async seedByPassword (session: Session, password: string): Promise<Uint8Array> {
-    const { generation } = this
+  /** After a wait: whoever locked the treasury in the meantime does not expect anything to be signed */
+  assertUnlocked (session: Session, generation: number): void {
+    if (this.session !== session || this.generation !== generation) {
+      throw new Error('The treasury was locked in the meantime, enter the password again')
+    }
+  }
+
+  /**
+   * Checks the master password. With a PIN set, the PIN works from now on with a fresh limit.
+   * `generation` is the one of the moment when the user typed the password.
+   */
+  async seedByPassword (session: Session, password: string, generation: number = this.generation): Promise<Uint8Array> {
     const { mnemonic, passphrase } = await this.vault.openSecrets(session.vault, password)
     const seed = this.keys.mnemonicToSeed(mnemonic, passphrase)
 
@@ -251,6 +263,13 @@ export class TreasuryContext {
     }
 
     quick.spent += cost
+  }
+
+  /** What was signed never left this computer, so it takes nothing from the limit */
+  refundPin (quick: QuickAccess | null, secret: string, amount: bigint): void {
+    if (isPin(secret) && quick != null) {
+      quick.spent -= amount
+    }
   }
 
   /** The last account that a project has or that was used on the chain */
@@ -365,14 +384,16 @@ export class TreasuryContext {
     return this.chain.deriveAddress(xpub, workspace.network, branch, index)
   }
 
-  /** Payments and conversions of this installation that the network accepted */
+  /** Everything this installation has signed, also what the network does not have */
   private ownTransactions (workspace: Workspace): Array<OwnTransaction & { sentAt: number }> {
-    return [...workspace.sends.filter(({ status }) => status === 'sent'), ...workspace.assetLocks.filter(({ status }) => status !== 'signed')]
-      .flatMap(({ entry, inputs, createdAt, broadcastAt }) => entry != null ? [{ entry, inputs, sentAt: broadcastAt ?? createdAt }] : [])
+    const accepted = ['sent', 'broadcast', 'proved', 'done']
+
+    return [...workspace.sends, ...workspace.assetLocks]
+      .flatMap(({ entry, inputs, createdAt, broadcastAt, status }) => entry != null ? [{ entry, inputs, sentAt: broadcastAt ?? createdAt, accepted: accepted.includes(status) }] : [])
   }
 
   /** The last state of the data source together with the own payments it does not show yet */
-  coins (workspace: Workspace, owned: OwnedMap = this.owned(workspace)): { txs: CoreTx[], utxos: Utxo[], waiting: Set<string> } {
+  coins (workspace: Workspace, owned: OwnedMap = this.owned(workspace)): Coins {
     return this.ledger.withOwn(workspace.core, this.ownTransactions(workspace), address => owned.has(address))
   }
 
@@ -388,28 +409,33 @@ export class TreasuryContext {
     const { waiting } = this.coins(workspace, owned)
 
     return [...new Set(this.ownTransactions(workspace)
-      .filter(({ entry: { txid } }) => waiting.has(txid) || heights.get(txid) == null)
+      .filter(({ entry: { txid }, accepted }) => accepted && (waiting.has(txid) || heights.get(txid) == null))
       .flatMap(({ entry }) => entry.outputs.flatMap(({ address }) => address != null && owned.has(address) ? [address] : [])))]
   }
 
-  /** Transactions of this installation whose coins another transaction in a block has taken */
+  /**
+   * Transactions of this installation whose coins another transaction has taken for good.
+   * A block without a chain lock may still be replaced, so on its own it proves nothing.
+   */
   replaced (workspace: Workspace): Set<string> {
-    const confirmed = workspace.core.txs.filter(({ height }) => height != null)
-    const own = [...workspace.sends.filter(({ status }) => status !== 'discarded'), ...workspace.assetLocks]
+    const { txs, tip } = workspace.core
+    const final = txs.filter(({ height, chainLocked }) => height != null && tip != null && height <= tip && (chainLocked || tip - height + 1 >= FINAL_CONFIRMATIONS))
 
-    return this.ledger.replaced(confirmed, own.flatMap(({ entry, inputs }) => entry != null ? [{ entry, inputs }] : []))
+    return this.ledger.replaced(final, this.ownTransactions(workspace))
   }
 
   /** Coins that may be spent now. Dust and coins of a payment that may still confirm are never offered */
   available (workspace: Workspace, owned: OwnedMap = this.owned(workspace)): Utxo[] {
     const reserved = new Set([
       ...workspace.sends.filter(send => send.status !== 'discarded').flatMap(send => send.inputs),
-      ...workspace.assetLocks.flatMap(lock => lock.inputs)
+      ...workspace.assetLocks.filter(lock => lock.status !== 'discarded').flatMap(lock => lock.inputs)
     ])
+    // Only what the source lists itself, without the coins that a known transaction has spent
+    const listed = new Set(workspace.core.utxos.map(outpoint))
     const dust = this.dust(workspace, owned)
     const locked = new Set(workspace.core.txs.filter(tx => tx.instantLocked).map(tx => tx.txid))
 
-    return workspace.core.utxos.filter(utxo => owned.has(utxo.address) &&
+    return this.coins(workspace, owned).utxos.filter(utxo => listed.has(outpoint(utxo)) && owned.has(utxo.address) &&
       !reserved.has(outpoint(utxo)) && !dust.has(outpoint(utxo)) &&
       (utxo.height != null || locked.has(utxo.txid)))
   }
@@ -509,7 +535,7 @@ export class TreasuryContext {
     const { workspace } = session
     const { core, platform } = workspace
     const owned = this.owned(workspace)
-    const { txs, utxos, waiting } = this.coins(workspace, owned)
+    const { txs, utxos, waiting, doubt } = this.coins(workspace, owned)
     const dust = this.dust(workspace, owned)
     const annotations = new Map<string, TxAnnotation>(this.recordsOf(workspace, 'txNote').map(({ data }) => [data.txid, data]))
     const scoped = (scope: { all: true } | { projectId: string | null }) => {
@@ -569,7 +595,7 @@ export class TreasuryContext {
       projectTransactions: Object.fromEntries([['', reserve.entries], ...[...projects, ...unassigned].map(({ id, entries }) => [id, entries])]),
       sends: workspace.sends.map(({ id, txid, recipient, amount, fee, status, createdAt, error }) => ({ id, txid, recipient, amount, fee, status, createdAt, error })),
       assetLocks: workspace.assetLocks.map(({ id, kind, projectId, amount, txid, status, error, createdAt }) => ({ id, kind, projectId: projectId ?? null, amount, txid, status, error, createdAt, discardable: status === 'signed' || (status === 'broadcast' && replaced.has(txid)) })),
-      core: { lastSync: core.lastSync, lastError: core.lastError, tip: core.tip, warning: core.warning, settling: this.settling(workspace, waiting) },
+      core: { lastSync: core.lastSync, lastError: core.lastError, tip: core.tip, warning: [core.warning, doubt].filter(text => text != null).join('. ') || null, settling: this.settling(workspace, waiting) },
       platform: {
         ...platform,
         lastError: platform.lastError ?? (platform.unread != null ? `${platform.unread.ids.length} document(s) could not be read: ${platform.unread.message}` : null),

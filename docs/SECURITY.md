@@ -29,6 +29,42 @@ recovery phrase.
 
 These are self-reviews, not independent or professional audits.
 
+### 2026-12-27, after a second review by another AI model
+
+Codex reviewed commit `2fb7af1` and reported 16 findings, 8 of them high, most of them in the
+corrections below. Again no theft, foreign recipient or double spending was shown. Each one was
+checked in the code. The tests are in `tests/review.test.ts`, and all of them fail on the
+reviewed code. “Fixed” means the described case; it is not a proof that no other exists.
+
+| Found | State |
+|---|---|
+| Change was counted next to the coins of a payment that did not happen, or for two rival payments at once | only transactions that can exist together are counted; of unconfirmed rivals one, with a warning; tests |
+| The reason “can not happen any more” stayed after the other transaction was gone | decided anew with every refresh, test |
+| A spending that did not name its coin doubled the change without a warning | the change is left out with a warning, histories stored by earlier versions are read again, test |
+| A coin listed by the source after its spending was counted and offered | left out, test |
+| Confirmed change that the source lost was shown as zero | counted as not settled and not offered, test |
+| A late retry with a lost answer was called unknown at once | the time counts from the retry, test |
+| A payment that could not be saved left its note and a smaller limit of the PIN | both are given back, also for a conversion, tests |
+| A conversion could be discarded because of a block that was not final, and its record was deleted | needs a chain lock or 100 confirmations, is checked again at that moment, the record stays and returns if the conversion happens; tests |
+| A history above the end of the chain was accepted | refused, test |
+| An unreadable record was forgotten when the next answer lacked it | kept until it is read, test |
+| A label saved before the project of its account arrived tied the address to the reserve | the account decides; a payment prepared before has to be reviewed again; test |
+| A link made while an account without a project held money showed less without a word | refused with the reason, later the Sharing page warns; test |
+| Public access stayed open when another link could not be published | closing comes first, test |
+| A donation accepted an older state in which the newest record was missing | refused while the application runs, test |
+| A source that calls everything used kept the search running forever | limited, the warning stays; tests |
+| A record was published without the project it belongs to | waits with the reason, test |
+| The report of an address counted dust as income | fixed, test |
+| The PIN worked after a lock that came while it was set up | fixed, test |
+
+Found while fixing these:
+
+| Found | State |
+|---|---|
+| Closing the treasury while the master password was being changed wrote a vault with a wiped key. The recovery phrase would still have opened everything that was published | fixed, test |
+| A payment was signed although the treasury was locked while it waited | refused, test |
+| The report of funding sources could not be saved in the desktop application | fixed, test |
+
 ### 2026-12-26, after a review by another AI model
 
 Codex reviewed commit `923ebc6` and reported 26 findings, 6 of them high. It is a second look, not
@@ -87,6 +123,7 @@ Known and accepted:
 
 - `npm audit`: 0 advisories in runtime packages. Those in the tools that build the packages stay: the fix of `tar` exists only in version 8, electron-builder requires version 7.
 - A payment discarded by hand can still be confirmed if a node kept it and hid it from both sources. Discard only when you do not want to pay any more, otherwise resend.
+- A link does not show the history of an account without a project that holds no money any more.
 - An instant lock is believed when Dashscan reports it, only its presence is checked. Inputs are still compared with their transactions before signing.
 - The first answer of Platform after a start can not be compared with a newer one, so an old donation address could be shown then. It is still an address of the same owner.
 

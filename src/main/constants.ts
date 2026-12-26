@@ -18,6 +18,11 @@ export const ACCOUNT_GAP = 3
 /** Account xpubs prepared while the seed is available, so new projects need no seed */
 export const XPUB_POOL = 24
 
+/** A source that calls every address used would keep the scan running forever */
+export const MAX_NEW_ADDRESSES = 5_000
+/** Passes over new accounts with one password, each prepares XPUB_POOL more */
+export const MAX_COVER_PASSES = 10
+
 /** After this time a sent payment that the history does not show is called unknown again */
 export const SEND_VISIBLE_MS = 15 * 60_000
 

@@ -125,8 +125,9 @@ export class MetadataController {
     }
 
     const { accountIndex, branch, index, address, createdAt } = current
-    // An account without a project has no id that a record could name
-    const projectId = unassignedAccount(current.projectId) == null ? current.projectId : stored?.projectId ?? null
+    // The project may have arrived later than the label. An account without one has no id that a record could name
+    const owner = this.context.projectOf(workspace, accountIndex)
+    const projectId = unassignedAccount(owner) == null ? owner : stored?.projectId ?? null
     this.context.putRecord(workspace, 'address', id, { projectId, accountIndex, branch, index, address, createdAt, ...input })
     await this.context.persist(session)
   }
@@ -135,9 +136,9 @@ export class MetadataController {
   saveFundingSource = async (id: string | null, input: Omit<FundingSourceData, 'createdAt' | 'type' | 'addressId'> & { type: FundingType, addressId: string | 'new' | null }): Promise<string> => {
     const session = this.context.requireRecovered()
     const { workspace } = session
-    this.accountOf(workspace, input.projectId)
+    const accountIndex = this.accountOf(workspace, input.projectId)
 
-    if (input.addressId != null && input.addressId !== 'new' && this.context.record(workspace, 'address', input.addressId)?.data.projectId !== input.projectId) {
+    if (input.addressId != null && input.addressId !== 'new' && this.context.record(workspace, 'address', input.addressId)?.data.accountIndex !== accountIndex) {
       throw new Error('The address belongs to another project')
     }
 
@@ -170,7 +171,8 @@ export class MetadataController {
 
   saveTxNote = async (input: TxNoteData): Promise<void> => {
     const session = this.context.requireRecovered()
-    this.context.putRecord(session.workspace, 'txNote', this.context.recordId(session.workspace, `tx:${input.txid}`), input)
+    this.context.putRecord(session.workspace, 'txNote', this.context.recordId(session.workspace, `tx:${input.txid}`),
+      { ...input, projectId: unassignedAccount(input.projectId) == null ? input.projectId : null })
     await this.context.persist(session)
   }
 
