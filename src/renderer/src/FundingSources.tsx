@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { FUNDING_TYPES, type FundingType } from '../../shared/funding'
 import type { FundingSourceView } from '../../shared/types'
-import { Badge, Card, Copy, Empty, Field, FormModal, Modal, Money, OpenLink, OpenRow, ProjectSelect } from './components'
+import { Badge, Card, Copy, Empty, Field, FormModal, Modal, Money, Notice, OpenLink, OpenRow, ProjectSelect } from './components'
 import { call, projectName, short, useTreasury } from './lib'
 
 const TYPES = Object.entries(FUNDING_TYPES) as Array<[FundingType, string]>
@@ -61,9 +61,11 @@ function Details (props: { source: FundingSourceView, onEdit: () => void, onClos
   const view = useTreasury()
   const { source } = props
   const address = view.addresses.find(({ id }) => id === source.addressId)
+  const shared = source.addressId != null && view.fundingSources.some(other => other.id !== source.id && other.addressId === source.addressId)
 
   return (
     <Modal title={source.name} kind='drawer' onClose={props.onClose} footer={view.readOnly ? undefined : <button type='button' disabled={!view.recovery.complete || source.conflict} onClick={props.onEdit}>Edit</button>}>
+      {shared && <Notice tone='warn'>Another source has the same address, so nobody can tell what each of them brought.{!view.readOnly && ' Edit one of them and choose a new address.'}</Notice>}
       <dl className='facts'>
         <dt>Type</dt><dd>{FUNDING_TYPES[source.type]}{source.archived && ', archived'}</dd>
         <dt>Project</dt><dd>{projectName(view, source.projectId)}</dd>
@@ -87,24 +89,26 @@ export function FundingModal (props: { projectId: string | null, source?: Fundin
   const [proposalHash, setHash] = useState(source?.proposalHash ?? '')
   const [url, setUrl] = useState(source?.url ?? '')
   const [description, setDescription] = useState(source?.description ?? '')
-  const [addressId, setAddressId] = useState(source?.addressId ?? '')
+  const [addressId, setAddressId] = useState(source != null ? source.addressId ?? '' : 'new')
   const [archived, setArchived] = useState(source?.archived ?? false)
   const dao = type === 'dao'
   const badHash = dao && proposalHash !== '' && !/^[0-9a-f]{64}$/i.test(proposalHash.trim())
-  const shared = addressId !== '' && view.fundingSources.some(other => other.id !== source?.id && other.addressId === addressId)
+  const owners = new Map(view.fundingSources.filter(other => other.id !== source?.id && other.addressId != null).map(other => [other.addressId, other.name]))
+  const moved = source?.addressId != null && addressId !== source.addressId
 
   return (
     <FormModal title={source != null ? 'Edit funding source' : 'New funding source'} submit={source != null ? 'Save' : 'Add source'} disabled={name.trim() === '' || badHash} onClose={props.onClose}
       onSubmit={async () => { await call('funding.save', { id: source?.id ?? null, projectId, addressId: addressId === '' ? null : addressId, type, name, proposalHash, url, description, archived }) }}>
       <div className='grid-2'>
         <Field label='Type'><select value={type} onChange={event => setType(event.target.value as FundingType)}>{TYPES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></Field>
-        <ProjectSelect value={projectId} onChange={id => { setProjectId(id); setAddressId('') }} />
+        <ProjectSelect value={projectId} onChange={id => { setProjectId(id); setAddressId(id === source?.projectId ? source.addressId ?? '' : 'new') }} />
       </div>
       <Field label='Name'><input value={name} maxLength={100} autoFocus onChange={event => setName(event.target.value)} /></Field>
-      <Field label='Receiving address' hint={shared ? 'Another source uses this address too, so what each of them brought can not be told apart' : 'Payments to it are counted as this funding'}>
+      <Field label='Receiving address' hint={moved ? 'What the previous address received will not be counted for this source any more' : addressId === '' ? 'Without an address nothing can be counted for this source' : 'Every source has its own address, so it is always clear what it brought'}>
         <select value={addressId} onChange={event => setAddressId(event.target.value)}>
-          <option value=''>Not selected</option>
-          {view.addresses.filter(address => address.projectId === projectId && address.branch === 0 && address.createdAt > 0).map(address => <option key={address.id} value={address.id}>{address.label} · {short(address.address)}</option>)}
+          <option value='new'>New address for this source</option>
+          <option value=''>No address yet</option>
+          {view.addresses.filter(address => address.projectId === projectId && address.branch === 0 && address.createdAt > 0).map(address => <option key={address.id} value={address.id} disabled={owners.has(address.id) && address.id !== source?.addressId}>{address.label} · {short(address.address)}{owners.has(address.id) ? ` · used by ${owners.get(address.id)}` : ''}</option>)}
         </select>
       </Field>
       {dao && <Field label='Proposal hash' tone={badHash ? 'bad' : undefined} hint='64 hexadecimal characters, can be added later'><input className='mono' value={proposalHash} onChange={event => setHash(event.target.value)} /></Field>}

@@ -21,6 +21,9 @@ export const PURPOSE_FUNDING = new Map<string, FundingType>([
   ['Donations', 'donation'], ['DAO Proposal', 'dao'], ['Grant', 'grant'], ['Investment', 'investment'], ['Client Payments', 'client']
 ])
 
+/** The other way round, for an address made for a source */
+export const purposeOf = (type: FundingType): string => [...PURPOSE_FUNDING].find(([, funding]) => funding === type)?.[0] ?? 'Other'
+
 /** The same for the category of a transaction, which the user chose for it */
 export const CATEGORY_FUNDING = new Map<string, FundingType>([
   ['Donation', 'donation'], ['DAO funding', 'dao'], ['Grant', 'grant'], ['Investment', 'investment'], ['Client payment', 'client']

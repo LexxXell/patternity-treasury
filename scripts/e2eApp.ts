@@ -270,6 +270,7 @@ async function screens (app: ElectronApplication, page: Page): Promise<void> {
   await page.getByRole('dialog').getByLabel('Name').fill('Open source grant')
   await page.waitForTimeout(250)
   await page.screenshot({ path: join(output, '34-funding-new.png') })
+  check('a new source gets an address of its own', await page.getByLabel('Receiving address').inputValue() === 'new')
   await page.getByRole('button', { name: 'Add source' }).click()
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   await page.getByLabel('Type').selectOption({ label: 'External Grant' })

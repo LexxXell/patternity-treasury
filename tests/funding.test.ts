@@ -76,14 +76,40 @@ describe('Funding sources', () => {
     await app.metadata.saveTxNote({ txid, note: '', category: 'Donation', projectId: null })
     expect(app.view.totals.receivedBy).toMatchObject({ grant: 0n, donation: 5_000_000n })
 
-    // Two sources at one address can not be told apart, the money is still counted once
-    await app.metadata.saveFundingSource(null, { ...blank, projectId, addressId: second, type: 'investment', name: 'Angel' })
+    // A second source at the same address is refused, whatever became of the first one
+    const angel = { ...blank, projectId, addressId: second, type: 'investment' as const, name: 'Angel' }
+    await expect(app.metadata.saveFundingSource(null, angel)).rejects.toThrow(/already belongs to the funding source “Shop”/)
+    await expect(app.metadata.saveFundingSource(grant, { ...angel, name: 'Foundation' })).rejects.toThrow(/already belongs/)
+
+    // Earlier versions allowed it. The money is still counted once, and the way out is an address of its own
+    app.context.putRecord(app.workspace, 'proposal', 'ef'.repeat(32), { ...angel, createdAt: 1 })
     expect(received()).toEqual({ Foundation: 5_000_000n, Shop: null, Angel: null })
     expect(app.view.totals).toMatchObject({ received: 8_000_000n, receivedBy: { client: 0n, investment: 0n, other: 3_000_000n } })
+
+    await app.metadata.saveFundingSource('ef'.repeat(32), { ...angel, name: 'Angels' })
+    await app.metadata.saveFundingSource('ef'.repeat(32), { ...angel, addressId: 'new' })
+    expect(received()).toEqual({ Foundation: 5_000_000n, Shop: 3_000_000n, Angel: 0n })
 
     // Only an edit marks it, and nothing of the record is lost
     await app.metadata.saveFundingSource(grant, { ...blank, projectId, addressId, type: 'dao', name: 'Foundation', proposalHash: HASH })
     expect(app.view.fundingSources.find(({ id }) => id === grant)).toMatchObject({ type: 'dao', proposalHash: HASH })
+  })
+
+  test('a new address is created together with its source, or not at all', async () => {
+    const { app, chain } = await freshApp()
+    const { projectId, addressId } = await withAddress(app, 'DashABC')
+    const input = { ...blank, projectId, addressId: 'new' as const, type: 'grant' as const, name: 'Foundation' }
+    await expect(app.metadata.saveFundingSource(null, { ...input, description: 'Ж'.repeat(20_000) })).rejects.toThrow()
+    expect(app.view.addresses).toHaveLength(1)
+
+    await app.metadata.saveFundingSource(null, input)
+    const [source] = app.view.fundingSources
+    const address = app.view.addresses.find(({ id }) => id === source.addressId)
+    expect(source.addressId).not.toBe(addressId)
+    expect(address).toMatchObject({ projectId, label: 'Foundation', purpose: 'Grant', index: 1 })
+    chain.fund(address?.address as string, 2_000_000n)
+    await app.core.refresh()
+    expect(app.view.fundingSources[0].received).toBe(2_000_000n)
   })
 
   test('internal funding counts what other projects moved, not what came from outside', async () => {

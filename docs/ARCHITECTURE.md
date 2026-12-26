@@ -74,9 +74,10 @@ versions up to v0.4.1, with one optional field more: `type`.
 - A type that this version does not know is shown as Other.
 
 The kind of an incoming payment is, in this order: the category chosen by the user, the
-type of the source at the receiving address, the purpose of this address, Other. Sources of
-different types at one address give Other, because the payments can not be told apart. For the
-same reason a source shows no amount when it shares its address.
+type of the source at the receiving address, the purpose of this address, Other. Every source
+has an address of its own: a new one is created with it, a taken one is refused. Records of
+earlier versions and changes merged from two installations can still share an address. Then the
+payments can not be told apart, sources of different types give Other, and no amounts are shown.
 
 An internal source counts transfers from other accounts of the treasury. They are never a part
 of the received total.

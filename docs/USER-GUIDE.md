@@ -139,9 +139,11 @@ A funding source tells where the money of a project comes from. A project can ha
 | Internal Funding | Money that other projects or the reserve move here |
 | Other | Everything else |
 
-Press **New source** and give it a receiving address of its own. Everything that arrives there
-counts as this funding, on the page, in the totals and in the reports. When several sources
-share an address, their amounts can not be told apart and are not shown. A category chosen in the
+Press **New source**. It gets a new receiving address of its own, or choose one that no other
+source uses. Everything that arrives there counts as this funding, on the page, in the totals
+and in the reports. Copy the address from the details of the source. Two sources can not have
+the same address. If proposals of an earlier version share one, their amounts are not shown
+until you edit one of them and choose a new address. A category chosen in the
 details of a transaction goes before the type of the source.
 
 Proposals of earlier versions are here with the type Dash DAO Proposal. Nothing has to be done.

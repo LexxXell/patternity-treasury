@@ -5,7 +5,7 @@ released as packages.
 
 ## Unreleased
 
-- **Funding sources** replace DAO proposals: Dash DAO Proposal, External Grant, Donations, Investments, Client Payments, Internal Funding, Other. A project can have several, each shows what its address received. Existing proposals keep their hashes, links and addresses, nothing is published again.
+- **Funding sources** replace DAO proposals: Dash DAO Proposal, External Grant, Donations, Investments, Client Payments, Internal Funding, Other. A project can have several, each has an address of its own and shows what it received. Existing proposals keep their hashes, links and addresses, nothing is published again.
 - **New navigation:** Overview, Projects, Wallets, Transactions, Funding Sources, Reports, Settings. Addresses and contacts are under Wallets, Dash Platform is under Settings. The viewer has the same pages without Settings.
 - Totals name grants, investments and client payments. The CSV of balances has three more columns at the end, and there is a report of funding sources.
 - Changed: a payment to the address of a DAO proposal counts as DAO funding also when the purpose of the address says something else.

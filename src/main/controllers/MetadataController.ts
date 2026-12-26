@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { RESERVE_ACCOUNT } from '../../shared/constants'
 import type { AddressData, ContactData, FundingSourceData, LocalRecord, ProjectData, TxNoteData } from '../../shared/types'
-import type { FundingType } from '../../shared/funding'
+import { purposeOf, type FundingType } from '../../shared/funding'
 import { isPin } from '../services/VaultService'
 import type { Workspace } from '../services/WorkspaceStore'
 import type { TreasuryContext } from '../TreasuryContext'
@@ -77,23 +77,30 @@ export class MetadataController {
   createAddress = async (input: Pick<AddressData, 'projectId' | 'purpose' | 'label' | 'description'>): Promise<string> => {
     const session = this.context.requireRecovered()
     const { workspace } = session
-    this.assertIndexesKnown(workspace)
-
-    const accountIndex = this.accountOf(workspace, input.projectId)
-    const key = `${accountIndex}/0`
-    const highest = Math.max(-1, ...this.context.recordsOf(workspace, 'address')
-      .filter(({ data }) => data.accountIndex === accountIndex && data.branch === 0)
-      .map(({ data }) => data.index))
-    const index = Math.max(workspace.nextIndex[key] ?? 0, highest + 1)
-    const address = this.context.derive(workspace, accountIndex, 0, index)
-    const id = this.context.recordId(workspace, `address:${accountIndex}/0/${index}`)
-
-    workspace.nextIndex[key] = index + 1
-    this.context.putRecord(workspace, 'address', id, { ...input, accountIndex, branch: 0, index, address, archived: false, createdAt: Date.now() })
+    const { id, data } = this.nextAddress(workspace, input)
+    this.putAddress(workspace, id, data)
     // The index is on the disk before anybody sees the address
     await this.context.persist(session)
 
     return id
+  }
+
+  private nextAddress (workspace: Workspace, input: Pick<AddressData, 'projectId' | 'purpose' | 'label' | 'description'>): { id: string, data: AddressData } {
+    this.assertIndexesKnown(workspace)
+
+    const accountIndex = this.accountOf(workspace, input.projectId)
+    const highest = Math.max(-1, ...this.context.recordsOf(workspace, 'address')
+      .filter(({ data }) => data.accountIndex === accountIndex && data.branch === 0)
+      .map(({ data }) => data.index))
+    const index = Math.max(workspace.nextIndex[`${accountIndex}/0`] ?? 0, highest + 1)
+    const address = this.context.derive(workspace, accountIndex, 0, index)
+
+    return { id: this.context.recordId(workspace, `address:${accountIndex}/0/${index}`), data: { ...input, accountIndex, branch: 0, index, address, archived: false, createdAt: Date.now() } }
+  }
+
+  private putAddress (workspace: Workspace, id: string, data: AddressData): void {
+    this.context.putRecord(workspace, 'address', id, data)
+    workspace.nextIndex[`${data.accountIndex}/0`] = data.index + 1
   }
 
   updateAddress = async (id: string, input: Pick<AddressData, 'label' | 'purpose' | 'description' | 'archived'>): Promise<void> => {
@@ -110,12 +117,13 @@ export class MetadataController {
     await this.context.persist(session)
   }
 
-  saveFundingSource = async (id: string | null, input: Omit<FundingSourceData, 'createdAt' | 'type'> & { type: FundingType }): Promise<string> => {
+  /** Every source has an address of its own, otherwise nobody could tell what each of them brought */
+  saveFundingSource = async (id: string | null, input: Omit<FundingSourceData, 'createdAt' | 'type' | 'addressId'> & { type: FundingType, addressId: string | 'new' | null }): Promise<string> => {
     const session = this.context.requireRecovered()
     const { workspace } = session
     this.accountOf(workspace, input.projectId)
 
-    if (input.addressId != null && this.context.record(workspace, 'address', input.addressId)?.data.projectId !== input.projectId) {
+    if (input.addressId != null && input.addressId !== 'new' && this.context.record(workspace, 'address', input.addressId)?.data.projectId !== input.projectId) {
       throw new Error('The address belongs to another project')
     }
 
@@ -125,8 +133,22 @@ export class MetadataController {
       throw new Error('Funding source not found')
     }
 
+    const taken = this.context.recordsOf(workspace, 'proposal').find(record => record.id !== id && record.data.addressId === input.addressId)
+
+    // Sources of earlier versions may share an address already, they can still be edited
+    if (input.addressId != null && taken != null && input.addressId !== current?.data.addressId) {
+      throw new Error(`This address already belongs to the funding source “${taken.data.name}”. Every source needs its own`)
+    }
+
+    const created = input.addressId === 'new' ? this.nextAddress(workspace, { projectId: input.projectId, purpose: purposeOf(input.type), label: input.name, description: '' }) : null
     const recordId = id ?? randomBytes(32).toString('hex')
-    this.context.putRecord(workspace, 'proposal', recordId, { ...current?.data, ...input, createdAt: current?.data.createdAt ?? Date.now() })
+    // The source goes first: when it is refused, no address is left behind
+    this.context.putRecord(workspace, 'proposal', recordId, { ...current?.data, ...input, addressId: created?.id ?? input.addressId, createdAt: current?.data.createdAt ?? Date.now() })
+
+    if (created != null) {
+      this.putAddress(workspace, created.id, created.data)
+    }
+
     await this.context.persist(session)
 
     return recordId

@@ -78,8 +78,8 @@ export interface Api {
   'project.update': (input: { id: string } & Pick<ProjectData, 'name' | 'description' | 'website' | 'archived'>) => void
   'address.create': (input: Pick<AddressData, 'projectId' | 'purpose' | 'label' | 'description'>) => string
   'address.update': (input: { id: string } & Pick<AddressData, 'label' | 'purpose' | 'description' | 'archived'>) => void
-  /** The id is null for a new source */
-  'funding.save': (input: { id: string | null, type: FundingType } & Omit<FundingSourceData, 'createdAt' | 'type'>) => string
+  /** The id is null for a new source. The address `new` is created together with it */
+  'funding.save': (input: { id: string | null, type: FundingType, addressId: string | 'new' | null } & Omit<FundingSourceData, 'createdAt' | 'type' | 'addressId'>) => string
   /** The id is null for a new contact. A changed address makes another record */
   'contact.save': (input: { id: string | null, name: string, address: string, note: string }) => string
   'contact.remove': (input: { id: string }) => void

@@ -214,7 +214,7 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
       schema: z.strictObject({
         id: id.nullable(),
         projectId: id.nullable(),
-        addressId: id.nullable(),
+        addressId: z.union([id, z.literal('new')]).nullable(),
         type: z.enum(Object.keys(FUNDING_TYPES) as FundingType[]),
         name,
         proposalHash: z.string().trim().toLowerCase().regex(/^([0-9a-f]{64})?$/, 'Proposal hash must have 64 hexadecimal characters'),
