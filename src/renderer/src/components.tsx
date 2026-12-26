@@ -216,7 +216,8 @@ export function Modal (props: { title: ReactNode, name?: string, onClose: () => 
     props.onSubmit?.()
   }
 
-  useEffect(() => {
+  // Close while the dialog is still mounted so the browser restores keyboard focus.
+  useLayoutEffect(() => {
     const element = dialog.current
     element?.showModal()
 
