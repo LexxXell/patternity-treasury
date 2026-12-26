@@ -241,7 +241,7 @@ the key stays in the memory. See [Security](SECURITY.md).
 The application is free. **Settings → About → Support Patternity** makes a voluntary donation: choose
 where to pay from, enter the amount, compare the address and confirm as any other payment. The
 address is read from Dash Platform and verified each time. When that is not possible, the window
-tells why and sends nothing. In this version no recipient is configured yet.
+tells why and sends nothing. It works on testnet, there is no recipient on mainnet yet.
 
 ---
 

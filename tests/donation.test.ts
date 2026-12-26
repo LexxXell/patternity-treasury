@@ -28,8 +28,10 @@ async function setup () {
 }
 
 describe('Donations', () => {
-  test('nothing is configured by default, so nothing can be sent', async () => {
-    expect(DONATION_REGISTRY).toEqual({ mainnet: null, testnet: null })
+  test('without a recipient of the network nothing can be sent', async () => {
+    // Mainnet needs its own treasury, never the one of testnet
+    expect(DONATION_REGISTRY.mainnet).toBeNull()
+    expect(DONATION_REGISTRY.testnet?.projectId).toBeNull()
     const { app } = await freshApp()
     await expect(new DonationController(app.context, app.core).recipients()).rejects.toThrow(/not available on testnet/)
   })

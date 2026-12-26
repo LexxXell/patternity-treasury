@@ -290,6 +290,7 @@ async function records (): Promise<void> {
 async function donate (): Promise<void> {
   const owner = await openProfile('owner', walletFile)
   await owner.platform.unlock(PASSWORD)
+  await owner.platform.pull()
 
   if (!view(owner).addresses.some(({ projectId, purpose, archived }) => projectId == null && purpose === 'Donations' && !archived)) {
     await owner.metadata.createAddress({ projectId: null, purpose: 'Donations', label: 'Donations of the check', description: '' })
@@ -302,7 +303,6 @@ async function donate (): Promise<void> {
   await owner.platform.synchronize()
   const payer = await openProfile('payer', mnemonicFile)
   const donations = new DonationController(payer.context, payer.core)
-  check('no recipient is built in', await refusal(donations.recipients()).then(text => text.includes('not available')))
   payer.context.donations.testnet = { identityId: owner.workspace.identity?.id ?? '', treasuryId: owner.workspace.treasuryId, projectId: null }
   const [recipient] = await donations.recipients()
   const expected = view(owner).addresses.filter(({ projectId, purpose, archived }) => projectId == null && purpose === 'Donations' && !archived).map(({ address }) => address)

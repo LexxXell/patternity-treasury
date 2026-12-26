@@ -237,38 +237,10 @@ async function restored (run: (app: ElectronApplication, page: Page) => Promise<
   }
 }
 
-/** The recipient is an example here, the real one is checked by e2eShare.ts. Nothing is sent */
-async function donation (app: ElectronApplication, page: Page): Promise<void> {
+/** The recipient is read from testnet, but nothing is sent */
+async function donation (page: Page): Promise<void> {
   await open(page, 'Settings')
   await page.getByRole('tab', { name: 'About' }).click()
-  await page.getByRole('button', { name: 'Support Patternity' }).click()
-  await page.getByText(/Donations are not available on testnet yet/).waitFor()
-  check('without a recipient nothing can be donated', await page.getByRole('dialog').getByRole('textbox').count() === 0 && await page.getByRole('button', { name: 'Review' }).count() === 0)
-  await page.waitForTimeout(250)
-  await page.screenshot({ path: join(output, '36-donation-off.png') })
-  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).last().click()
-  await page.getByRole('dialog').waitFor({ state: 'detached' })
-
-  const address = 'yjSvwyLB5X4dqQqVMPMu6UdrFpYZ3u9v5U'
-  await app.evaluate(({ ipcMain }, address) => {
-    type Handler = (event: unknown, channel: string, input: never) => Promise<unknown>
-    const original = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })._invokeHandlers.get('treasury') as Handler
-    const dash = { chain: 'dash', token: null, name: 'Dash', symbol: 'DASH', decimals: 8, coinGeckoId: 'dash' }
-    ipcMain.removeHandler('treasury')
-    ipcMain.handle('treasury', async (event, channel: string, input) => {
-      if (channel === 'donation.recipients') {
-        return { ok: true, value: [{ organization: 'Example', network: 'testnet', asset: dash, address }] }
-      }
-
-      if (channel === 'donation.prepare') {
-        const { projectId, amount } = input as { projectId: string | null, amount: bigint }
-
-        return await original(event, 'send.prepare', { source: { projectIds: [projectId], addressIds: [] }, recipient: address, amount, allowMixing: false, note: '', category: 'Donation' } as never)
-      }
-
-      return await original(event, channel, input as never)
-    })
-  }, address)
   await page.getByRole('button', { name: 'Support Patternity' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Amount').fill('9999999')
@@ -282,7 +254,7 @@ async function donation (app: ElectronApplication, page: Page): Promise<void> {
   await page.getByText('Check the payment').waitFor()
   await page.waitForTimeout(250)
   await page.screenshot({ path: join(output, '38-donation-review.png') })
-  check('the donation shows its recipient, fee and total before the password', await dialog.getByText('Example').count() === 1 && await dialog.getByText('Network fee').count() === 1 && await dialog.getByText('Total', { exact: true }).count() === 1 && await dialog.getByRole('button', { name: /^Send 0.01/ }).isDisabled())
+  check('the donation shows its recipient, fee and total before the password', await dialog.getByText('Patternity (testnet)').count() === 1 && await dialog.getByText('Network fee').count() === 1 && await dialog.getByText('Total', { exact: true }).count() === 1 && await dialog.getByRole('button', { name: /^Send 0.01/ }).isDisabled())
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
 }
@@ -331,7 +303,7 @@ async function screens (app: ElectronApplication, page: Page): Promise<void> {
   await fits(page, 'Dash Platform')
   await page.waitForTimeout(300)
   await page.screenshot({ path: join(output, '35-platform.png') })
-  await donation(app, page)
+  await donation(page)
   await page.getByRole('tab', { name: 'Security' }).click()
   check('the dust filter is on', await page.getByLabel('Dust limit').inputValue() === '0.0001')
   await page.screenshot({ path: join(output, '16-security.png') })

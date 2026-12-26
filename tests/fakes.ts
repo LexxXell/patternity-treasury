@@ -431,6 +431,7 @@ export function createApp (chain: FakeChain, platformSource: FakePlatform, optio
     platformSource: () => platformSource,
     contractRegistry: { mainnet: null, testnet: CONTRACT },
     shareContracts: { mainnet: null, testnet: SHARE_CONTRACT },
+    donations: { mainnet: null, testnet: null },
     ...options
   })
   const core = new CoreController(context)

@@ -6,8 +6,10 @@ Only the fees of the Dash network and of Dash Platform are unavoidable.
 
 ## State
 
-The recipient is **not configured** on any network. Until it is, the window says so and nothing
-can be sent.
+| Network | Recipient |
+| --- | --- |
+| testnet | The reserve of the treasury “Patternity (testnet)”. Its coins have no value |
+| mainnet | **Not configured.** The window says so and nothing can be sent. It will be another treasury with another recovery phrase |
 
 ## Where the address comes from
 

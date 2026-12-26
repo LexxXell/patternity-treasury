@@ -21,7 +21,7 @@ other features wait for the next cycle.
 
 | What | State |
 | --- | --- |
-| Donations | complete and tested on testnet between two test treasuries, no recipient is configured. See [Donations](DONATIONS.md) |
+| Donations | work on testnet, no recipient is configured on mainnet. See [Donations](DONATIONS.md) |
 | Sharing | a trial, testnet only |
 | Other blockchains | the interface exists, only Dash is implemented. See [Architecture](ARCHITECTURE.md#blockchains) |
 

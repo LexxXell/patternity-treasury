@@ -42,11 +42,16 @@ export const SHARE_CONTRACT_REGISTRY: Record<Network, string | null> = {
 
 /**
  * The treasury of Patternity that receives voluntary donations, see docs/DONATIONS.md.
- * Without it the application says that donations are not available.
+ * Without it the application says that donations are not available. Mainnet will have a
+ * treasury with another recovery phrase.
  */
 export const DONATION_REGISTRY: Record<Network, DonationConfig | null> = {
   mainnet: null,
-  testnet: null
+  testnet: {
+    identityId: '8hfTY3AvJiHV9Qc553egQQpadreWRJEBsrrwzaRZx1jJ',
+    treasuryId: 'c5ba3b915e989286ec97aff17faef3205c4e2f5e285e1278d11630ba91c66464',
+    projectId: null
+  }
 }
 
 export const MAX_CONTACT_NOTE = 500
