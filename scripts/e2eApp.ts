@@ -143,10 +143,14 @@ async function create (): Promise<void> {
       }).observe(document.body, { childList: true, subtree: true, attributes: true })
     })
     await page.keyboard.press('Enter')
-    await page.locator('.cover').waitFor()
+    // The observer above proves the panel. Waiting for it here could miss it on a slow computer
     await page.waitForTimeout(160)
     await page.screenshot({ path: join(output, '05-opening.png') })
-    await page.getByRole('navigation').waitFor()
+    await page.getByRole('navigation').waitFor().catch(async error => {
+      await page.screenshot({ path: join(output, '05-not-opened.png') })
+      console.log('States:', await page.evaluate(() => (window as unknown as { seen: string[] }).seen), 'typed:', await page.locator('input[type=password]').evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value.length)), 'focus:', await page.evaluate(() => document.activeElement?.tagName))
+      throw error
+    })
     const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen.filter((state, index) => index > 0 || state !== 'form'))
     check('opening is covered until the treasury is shown', seen.join() === 'cover,treasury', seen)
     await open(page, 'Projects')
