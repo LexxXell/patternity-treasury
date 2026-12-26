@@ -374,15 +374,22 @@ export const CategoryInput = (props: { value: string, onChange: (value: string) 
 export function ProjectSelect (props: { value: string | null, onChange: (value: string | null) => void, label?: string, balances?: boolean }) {
   const view = useTreasury()
   const balance = (value: bigint): string => props.balances === true ? ` · ${shortDash(value)} ${view.asset.symbol}` : ''
+  // Without a matching option the browser shows the reserve above another account's address.
+  const missing = view.projects.some(project => project.id === props.value) ? null : props.value
+  const account = view.unassigned.find(item => item.id === missing)
 
   return (
     <>
       <Field label={props.label ?? 'Project'}>
         <select value={props.value ?? ''} onChange={event => props.onChange(event.target.value === '' ? null : event.target.value)}>
           <option value=''>{RESERVE_NAME}{balance(view.reserve.balance)}</option>
+          {missing != null && <option value={missing} disabled>{projectName(view, missing)}</option>}
           {view.projects.filter(project => !project.archived || project.id === props.value).map(project => <option key={project.id} value={project.id}>{project.name}{balance(project.totals.balance)}</option>)}
         </select>
       </Field>
+      {missing != null && <Notice tone='warn'>{account != null
+        ? 'This account is separate from the treasury reserve. Verify its purpose before sharing an address. New addresses and funding sources need a project or the reserve.'
+        : 'The project list changed. Check the account in Wallets before continuing.'}</Notice>}
       {props.balances === true && <Availability projectId={props.value} />}
     </>
   )

@@ -27,7 +27,7 @@ export function ProjectPage (props: { id: string | null }) {
   const unassigned = view.unassigned.find(account => account.id === id)
 
   if (id != null && project == null && unassigned == null) {
-    return null
+    return <Notice tone='warn'>The project list changed. Open Wallets to check the current project for this account.</Notice>
   }
 
   const totals = project?.totals ?? unassigned?.totals ?? view.reserve
