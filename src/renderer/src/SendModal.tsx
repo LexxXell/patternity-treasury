@@ -2,24 +2,23 @@ import { useState } from 'react'
 import { formatDash, parseDash } from '../../shared/money'
 import type { SendPreview } from '../../shared/types'
 import { RecipientField } from './RecipientField'
-import { AddressChunks, Badge, CategoryInput, Copy, Field, Modal, Money, Notice, ProjectGlyph, Result, SecretField } from './components'
-import { call, projectName, readAmount, RESERVE_NAME, short, shortDash, useAction, useTreasury } from './lib'
+import { AddressChunks, AddressOwner, Badge, CategoryInput, Copy, Field, LookalikeNotice, Modal, Money, Notice, ProjectGlyph, Result, SecretField, Worth } from './components'
+import { call, inUsd, isAddress, knownAddress, projectName, readAmount, RESERVE_NAME, short, shortDash, useAction, useTreasury } from './lib'
 
-const ADDRESS = { mainnet: /^[X7][1-9A-HJ-NP-Za-km-z]{25,34}$/, testnet: /^[y89][1-9A-HJ-NP-Za-km-z]{25,34}$/ }
-
-export function SendModal (props: { projectId: string | null, onClose: () => void }) {
+export function SendModal (props: { projectId: string | null, recipient?: string, onClose: () => void }) {
   const view = useTreasury()
   const action = useAction()
   const sources = [...view.projects.map(({ id, name, totals }) => ({ id: id as string | null, name, balance: totals.balance })), { id: null, name: RESERVE_NAME, balance: view.reserve.balance }].filter(source => source.balance > 0n)
   const [projectIds, setProjectIds] = useState<Array<string | null>>([sources.find(({ id }) => id === props.projectId)?.id ?? sources[0]?.id ?? null])
   const [addressIds, setAddressIds] = useState<string[]>([])
-  const [recipient, setRecipient] = useState('')
+  const [recipient, setRecipient] = useState(props.recipient ?? '')
   const [amount, setAmount] = useState('')
   const [combine, setCombine] = useState(false)
   const [note, setNote] = useState('')
   const [category, setCategory] = useState('')
   const [preview, setPreview] = useState<SendPreview | null>(null)
   const [password, setPassword] = useState('')
+  const [contactName, setContactName] = useState('')
   const [result, setResult] = useState<string | null>(null)
 
   const addresses = view.addresses.filter(address => projectIds.includes(address.projectId) && address.balance > 0n)
@@ -28,9 +27,9 @@ export function SendModal (props: { projectId: string | null, onClose: () => voi
     ? addresses.filter(({ id }) => addressIds.includes(id)).reduce((sum, { balance }) => sum + balance, 0n)
     : sources.filter(({ id }) => projectIds.includes(id)).reduce((sum, { balance }) => sum + balance, 0n)
   const value = readAmount(amount)
-  const own = view.addresses.find(({ address }) => address === recipient.trim())
-  const inside = own != null && preview != null && preview.inputs.some(({ project }) => project !== projectName(view, own.projectId))
-  const validRecipient = ADDRESS[view.network].test(recipient.trim())
+  const known = knownAddress(view, recipient.trim())
+  const inside = known?.kind === 'own' && preview != null && preview.inputs.some(({ project }) => project !== known.name)
+  const validRecipient = isAddress(view, recipient.trim())
   const tooMuch = value != null && value > available
 
   const prepare = async (): Promise<void> => {
@@ -48,11 +47,22 @@ export function SendModal (props: { projectId: string | null, onClose: () => voi
   }
 
   if (result != null) {
+    const save = async (): Promise<void> => {
+      await action.run(async () => { await call('contact.save', { id: null, name: contactName, address: recipient.trim(), note: '' }) })
+    }
+
     return (
-      <Modal title={result === 'sent' ? 'Payment sent' : 'Result not known yet'} onClose={props.onClose} footer={<button type='button' className='primary' onClick={props.onClose}>Done</button>}>
+      <Modal title={result === 'sent' ? 'Payment sent' : 'Result not known yet'} onClose={props.onClose} onSubmit={() => { void save() }} footer={<button type='button' className='primary' onClick={props.onClose}>Done</button>}>
         {result === 'sent'
           ? <Notice tone='good'>The network accepted {preview != null && shortDash(preview.amount)} DASH. The payment is in the list of transactions.</Notice>
           : <Notice tone='warn'>Do not pay again. The coins stay reserved, and “Check and resend” on the Overview page repeats this very transaction, so the recipient can not be paid twice.</Notice>}
+        {result === 'sent' && known == null && (
+          <Field label='Save the recipient to your contacts' hint='Links to your treasury never show the name'>
+            <span className='with-action'><input value={contactName} maxLength={100} placeholder='Name' onChange={event => setContactName(event.target.value)} /><button disabled={action.busy || contactName.trim() === ''}>Save</button></span>
+          </Field>
+        )}
+        {known?.kind === 'contact' && <AddressOwner known={known} />}
+        <Result action={action} />
       </Modal>
     )
   }
@@ -67,9 +77,11 @@ export function SendModal (props: { projectId: string | null, onClose: () => voi
       }>
         <div className='pay'>
           <span className='amount'><Money value={preview.amount} /><small>DASH</small></span>
-          <span className='muted'>to {own != null ? `${projectName(view, own.projectId)}, your own address “${own.label}”` : 'this address'}</span>
+          {view.network === 'mainnet' && <Worth value={preview.amount} />}
+          {known != null ? <span className='row tight'><span className='muted'>to</span><AddressOwner known={known} /></span> : <span className='muted'>to an address that is not in your contacts</span>}
           <AddressChunks value={preview.recipient} />
         </div>
+        <LookalikeNotice address={preview.recipient} />
         {view.network === 'mainnet' && <Notice tone='warn'>This payment moves real DASH and can not be reversed. Compare the whole address with the source you got it from.</Notice>}
         <dl className='facts'>
           <dt>From</dt><dd>{[...new Set(preview.inputs.map(({ project }) => project))].join(', ')}</dd>
@@ -102,7 +114,7 @@ export function SendModal (props: { projectId: string | null, onClose: () => voi
       <><button type='button' className='ghost' onClick={props.onClose}>Cancel</button><button className='primary' disabled={action.busy || !validRecipient || value == null || value === 0n || tooMuch || projectIds.length === 0}>{action.busy ? 'Preparing…' : 'Review'}</button></>
     }>
       <RecipientField value={recipient} onChange={setRecipient} valid={validRecipient} payingIds={projectIds} />
-      <Field label='Amount' tone={tooMuch ? 'bad' : undefined} hint={tooMuch ? `Only ${shortDash(available)} DASH available` : `${shortDash(available)} DASH available, the network fee is added`}>
+      <Field label='Amount' tone={tooMuch ? 'bad' : undefined} hint={tooMuch ? `Only ${shortDash(available)} DASH available` : `${shortDash(available)} DASH available, the network fee is added${view.price != null && value != null && value > 0n ? ` · ≈ ${inUsd(value, view.price)}` : ''}`}>
         <span className='with-unit'><input inputMode='decimal' value={amount} placeholder='0.00' aria-invalid={tooMuch} onChange={event => setAmount(event.target.value)} /><span>DASH</span></span>
       </Field>
       <fieldset>

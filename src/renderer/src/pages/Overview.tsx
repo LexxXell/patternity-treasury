@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import type { Page } from '../App'
+import { Backdrop } from '../Backdrop'
 import { BalanceChart } from '../BalanceChart'
-import { Card, Money, Notice, ProjectGlyph, Result, Totals, TransactionList } from '../components'
+import { Card, Money, Notice, ProjectGlyph, Result, Totals, TransactionList, Worth } from '../components'
 import { Icon } from '../icons'
 import type { LedgerEntry } from '../../../shared/types'
-import { call, formatTime, RESERVE_NAME, short, shortDash, useAction, useTreasury } from '../lib'
+import { call, formatTime, knownAddress, RESERVE_NAME, short, shortDash, useAction, useTreasury } from '../lib'
 import { TransactionModal } from '../TransactionModal'
 
 export function Overview (props: { onPage: (page: Page) => void, onProject: (id: string | null) => void, onReceive: () => void, onNewProject: () => void }) {
@@ -19,10 +20,12 @@ export function Overview (props: { onPage: (page: Page) => void, onProject: (id:
     <>
       <UnsettledPayments />
       <Card className='hero'>
+        <Backdrop />
         <div className='hero-top'>
           <div>
             <span className='muted'>Total balance</span>
             <div className='amount'>{core.lastSync == null ? <span className='muted'>…</span> : <><Money value={totals.balance} /><small>DASH</small></>}</div>
+            {core.lastSync != null && <Worth value={totals.balance} rate />}
             {totals.unconfirmed > 0n && <span className='muted fine'>{shortDash(totals.unconfirmed)} of it is not confirmed yet</span>}
           </div>
           <BalanceChart entries={view.transactions.filter(({ dust }) => !dust)} balance={totals.balance} />
@@ -96,7 +99,7 @@ function UnsettledPayments () {
       <Notice tone='warn'>Do not pay again. The coins are reserved, and resending repeats the same signed transaction, so the recipient can not be paid twice.</Notice>
       {unsettled.map(send => (
         <div className='spread' key={send.id}>
-          <div><strong className='money'>{shortDash(send.amount)} DASH</strong> to <span className='mono' title={send.recipient}>{short(send.recipient)}</span><div className='muted fine'>{formatTime(send.createdAt)}{send.error != null && ` · ${send.error}`}</div></div>
+          <div><strong className='money'>{shortDash(send.amount)} DASH</strong> to <span title={send.recipient}>{knownAddress(view, send.recipient)?.name ?? <span className='mono'>{short(send.recipient)}</span>}</span><div className='muted fine'>{formatTime(send.createdAt)}{send.error != null && ` · ${send.error}`}</div></div>
           <div className='row'>
             <button className='small danger' disabled={action.busy} onClick={() => { void action.run(async () => { await call('send.discard', { id: send.id }); return 'The payment was discarded, its coins are free' }) }}>Discard</button>
             <button className='small' disabled={action.busy} onClick={() => { void action.run(async () => { await call('send.retry', { id: send.id }) }) }}>Check and resend</button>

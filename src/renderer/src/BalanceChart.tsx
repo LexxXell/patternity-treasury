@@ -23,6 +23,8 @@ export function BalanceChart (props: { entries: LedgerEntry[], balance: bigint }
 
     return point
   }).reverse()
+    // A block is one moment: the order inside it is unknown and could show a debt that never was
+    .filter((point, index, all) => all[index + 1]?.time !== point.time)
 
   if (points.length < 2) {
     return null

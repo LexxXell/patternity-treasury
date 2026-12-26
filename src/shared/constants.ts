@@ -44,6 +44,8 @@ export const SHARE_CONTRACT_REGISTRY: Record<Network, string | null> = {
   testnet: '5RotA633J3pP5bHZF5jccrA5v2Hc7syLaWpNT94Nv3s7'
 }
 
+export const MAX_CONTACT_NOTE = 500
+
 export const MAX_LINK_LABEL = 40
 /** HTML and CSS of the picture together, enough for a logo inside */
 export const MAX_DESIGN_LENGTH = 200_000

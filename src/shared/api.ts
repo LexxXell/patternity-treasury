@@ -78,6 +78,9 @@ export interface Api {
   'address.create': (input: Pick<AddressData, 'projectId' | 'purpose' | 'label' | 'description'>) => string
   'address.update': (input: { id: string } & Pick<AddressData, 'label' | 'purpose' | 'description' | 'archived'>) => void
   'proposal.save': (input: { id: string | null } & Omit<ProposalData, 'createdAt'>) => string
+  /** The id is null for a new contact. A changed address makes another record */
+  'contact.save': (input: { id: string | null, name: string, address: string, note: string }) => string
+  'contact.remove': (input: { id: string }) => void
   'txNote.save': (input: TxNoteData) => void
   'record.resolve': (input: { id: string, choice: 'local' | 'remote' }) => void
 

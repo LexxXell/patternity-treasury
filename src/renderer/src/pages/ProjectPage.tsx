@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import type { LedgerEntry, ProposalView } from '../../../shared/types'
+import { Backdrop } from '../Backdrop'
 import { AddressModal, AddressTable } from './Addresses'
 import { ExportMenu } from '../ExportButtons'
 import { Names } from '../NamesCard'
 import { ProjectModal } from './Projects'
-import { Badge, Card, Empty, Field, FormModal, Menu, Money, Notice, OpenLink, PasswordField, ProjectGlyph, Result, Tabs, Totals, TransactionList } from '../components'
+import { Badge, Card, Empty, Field, FormModal, Menu, Money, Notice, OpenLink, PasswordField, ProjectGlyph, Result, Tabs, Totals, TransactionList, Worth } from '../components'
 import { call, projectName, short, shortDash, useAction, useTreasury } from '../lib'
 import { TransactionModal } from '../TransactionModal'
 
@@ -47,6 +48,7 @@ export function ProjectPage (props: { id: string | null }) {
   return (
     <>
       <Card className='hero'>
+        <Backdrop />
         <div className='spread' style={{ alignItems: 'flex-start' }}>
           <div className='row'>
             <ProjectGlyph id={id} size={44} />
@@ -58,7 +60,7 @@ export function ProjectPage (props: { id: string | null }) {
             {project != null && !view.readOnly && <Menu label='Project actions' disabled={!view.recovery.complete}><button onClick={() => setDialog('edit')}>Edit…</button><button onClick={() => { void archive() }}>{project.archived ? 'Restore from archive' : 'Archive'}</button><button onClick={() => { if (project.changeToSource === true) { void stopReturning() } else { setDialog('change') } }}>{project.changeToSource === true ? 'Send change to new addresses' : 'Return change to the same address…'}</button></Menu>}
           </div>
         </div>
-        <div><div className='amount'><Money value={totals.balance} /><small>DASH</small></div>{totals.unconfirmed > 0n && <span className='muted fine'>{shortDash(totals.unconfirmed)} of it is not confirmed yet</span>}</div>
+        <div><div className='amount'><Money value={totals.balance} /><small>DASH</small></div><Worth value={totals.balance} />{totals.unconfirmed > 0n && <span className='muted fine'>{shortDash(totals.unconfirmed)} of it is not confirmed yet</span>}</div>
         <Totals totals={totals} transfers />
       </Card>
       <Result action={action} />

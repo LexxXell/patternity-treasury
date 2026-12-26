@@ -61,6 +61,7 @@ function workspaceOf (access: ViewAccess, xpubs: string[]): Workspace {
     metadataKey,
     // Only names records that nobody published, so it is not a part of the link
     indexKey: '00'.repeat(32),
+    contactKey: null,
     xpubs,
     treasuryId,
     createdHere: false,
@@ -75,7 +76,7 @@ function workspaceOf (access: ViewAccess, xpubs: string[]): Workspace {
     assetLocks: [],
     projectIdentities: {},
     sharing: emptySharing(null),
-    settings: { autoLockMinutes: 240, hideOnLock: false, dustLimit: DEFAULT_DUST_LIMIT },
+    settings: { autoLockMinutes: 240, hideOnLock: false, dustLimit: DEFAULT_DUST_LIMIT, showPrice: true },
     pin: null
   }
 }

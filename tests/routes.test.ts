@@ -25,8 +25,8 @@ describe('Messages of the renderer', () => {
       ['project.create', { name: 'A', description: '', website: 'javascript:alert(1)' }],
       ['project.create', { name: 'A', description: '', website: '', accountIndex: 3 }],
       ['treasury.open', { id: 'x', password: 5 }],
-      ['treasury.updateSettings', { autoLockMinutes: 0, hideOnLock: false, dustLimit: 0n }],
-      ['treasury.updateSettings', { autoLockMinutes: 5, hideOnLock: false, dustLimit: 100_000_000n }],
+      ['treasury.updateSettings', { autoLockMinutes: 0, hideOnLock: false, dustLimit: 0n, showPrice: true }],
+      ['treasury.updateSettings', { autoLockMinutes: 5, hideOnLock: false, dustLimit: 100_000_000n, showPrice: true }],
       ['txNote.save', { txid: 'xyz', note: '', category: '', projectId: null }],
       ['send.prepare', { source: { projectIds: [], addressIds: [] }, recipient: 'x', amount: 1n, allowMixing: false, note: '', category: '' }]
     ]

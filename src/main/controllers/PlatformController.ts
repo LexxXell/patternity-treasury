@@ -4,6 +4,7 @@ import type { CoinSource } from '../../shared/api'
 import type { IdentityCandidate } from '../../shared/types'
 import { ACCOUNT_GAP, LOCK_POLL_MS, LOCK_TIMEOUT_MS, MIN_LOCK, XPUB_POOL } from '../constants'
 import { mapLimit } from '../services/CoreService'
+import { isOwnerKind } from '../services/MetadataCipher'
 import { IDENTITY_KEYS, type PlatformDocument } from '../services/PlatformService'
 import type { RemoteRecord } from '../services/SyncService'
 import type { StoredAssetLock, StoredProof, Workspace } from '../services/WorkspaceStore'
@@ -128,7 +129,7 @@ export class PlatformController {
     const { identity, network } = workspace
 
     await this.context.withSeed(session, password, async seed => {
-      this.context.ensureShareKey(workspace, seed)
+      this.context.ensureOwnerKeys(workspace, seed)
       this.extendAccounts(workspace, seed)
 
       if (identity != null) {
@@ -311,7 +312,7 @@ export class PlatformController {
           documentType: payloadContext.documentType,
           treasuryId: workspace.treasuryId,
           recordId: record.id,
-          payload: this.context.cipher.encrypt(Buffer.from(workspace.metadataKey, 'hex'), payloadContext, record.kind, data),
+          payload: this.context.cipher.encrypt(this.recordKey(workspace, isOwnerKind(record.kind)), payloadContext, record.kind, data),
           documentId: record.documentId,
           revision
         }, ++nonce, signer)
@@ -378,14 +379,28 @@ export class PlatformController {
     }
   }
 
+  private recordKey ({ metadataKey, contactKey }: Workspace, isOwner: boolean): Uint8Array {
+    if (isOwner && contactKey == null) {
+      throw new Error('Unlock publishing with the password first, the contacts have a key of their own')
+    }
+
+    return Uint8Array.from(Buffer.from(isOwner ? contactKey as string : metadataKey, 'hex'))
+  }
+
   private decrypt (workspace: Workspace, documents: PlatformDocument[]): { remote: RemoteRecord[], failed: string[] } {
-    const key = Buffer.from(workspace.metadataKey, 'hex')
     const remote: RemoteRecord[] = []
     const failed: string[] = []
 
     for (const { recordId, documentId, revision, payload } of documents) {
+      const isOwner = this.context.cipher.isOwnerPayload(payload)
+
+      // Not an error: a link has no key for it, an older installation gets one with the next password
+      if (isOwner && workspace.contactKey == null) {
+        continue
+      }
+
       try {
-        const { kind, data } = this.context.cipher.decrypt(key, this.context.payloadContext(workspace, recordId), payload)
+        const { kind, data } = this.context.cipher.decrypt(this.recordKey(workspace, isOwner), this.context.payloadContext(workspace, recordId), payload)
 
         // The registry must describe addresses of this very wallet
         if (kind === 'address') {

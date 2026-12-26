@@ -2,6 +2,7 @@ import '@fontsource-variable/onest'
 import '@fontsource-variable/jetbrains-mono'
 import { Buffer } from 'buffer'
 import { StrictMode, useCallback, useEffect, useState } from 'react'
+import { Backdrop } from '../renderer/src/Backdrop'
 import { createRoot } from 'react-dom/client'
 import { parseViewLink } from '../shared/viewLink'
 import { App } from '../renderer/src/App'
@@ -70,6 +71,7 @@ function Viewer () {
   return (
     <div className='scroll'>
       <main className='welcome'>
+        <Backdrop strength={.36} />
         <div>
           <div className='brand'><span className='mark' /><div><h1>Patternity Treasury</h1><p className='muted'>Read-only view of a treasury</p></div></div>
           {link != null

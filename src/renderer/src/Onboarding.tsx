@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Backdrop } from './Backdrop'
 import { wordlist } from '@scure/bip39/wordlists/english.js'
 import type { AppState, Network, TreasuryListItem } from '../../shared/types'
 import { Badge, Field, FormModal, isNewPassword, Menu, NewPassword, Notice, PasswordField, Result } from './components'
@@ -21,6 +22,7 @@ export function Onboarding (props: { state: AppState, onChange: () => Promise<vo
   return (
     <div className='scroll'>
       <main className='welcome'>
+        <Backdrop strength={.36} />
         <div>
           <div className='brand'><span className='mark' /><div><h1>Patternity Treasury</h1><p className='muted'>Funds and records of an organization, recoverable from one phrase</p></div></div>
           {mode === 'start' && <Start state={props.state} onMode={setMode} onChange={props.onChange} />}

@@ -1,4 +1,5 @@
 import type { LocalRecord, RecordKind, RemoteVersion } from '../../shared/types'
+import { paddedLength } from './MetadataCipher'
 import { canonical } from './PlatformService'
 
 export type RemoteRecord = RemoteVersion & { id: string }
@@ -12,7 +13,7 @@ export interface MergeResult {
   missing: number
 }
 
-const ORDER: RecordKind[] = ['treasury', 'project', 'address', 'proposal', 'txNote']
+const ORDER: RecordKind[] = ['treasury', 'project', 'address', 'proposal', 'txNote', 'contact']
 
 // Measured on testnet, see docs/ARCHITECTURE.md. Only an estimate: the network charges the real price
 const CREATE_BASE = 25_500_000n
@@ -87,7 +88,7 @@ export class SyncService {
   }
 
   estimateFee (record: LocalRecord): bigint {
-    const size = BigInt(Math.ceil((Buffer.byteLength(JSON.stringify({ k: record.kind, d: record.data })) + 4) / 64) * 64 + 30)
+    const size = BigInt(paddedLength(record.kind, Buffer.byteLength(JSON.stringify({ k: record.kind, d: record.data }))) + 30)
 
     return (record.documentId == null ? CREATE_BASE : UPDATE_BASE) + size * CREDITS_PER_BYTE
   }

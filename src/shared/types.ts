@@ -3,7 +3,7 @@ export type Network = 'mainnet' | 'testnet'
 /** Branch of a BIP44 account: 0 receives payments, 1 receives change */
 export type Branch = 0 | 1
 
-export type RecordKind = 'treasury' | 'project' | 'address' | 'proposal' | 'txNote'
+export type RecordKind = 'treasury' | 'project' | 'address' | 'proposal' | 'txNote' | 'contact'
 
 export interface TreasuryData {
   name: string
@@ -65,12 +65,23 @@ export interface TxNoteData {
   projectId: string | null
 }
 
+/** Somebody who is paid. Encrypted with a key of its own, so no link shows it */
+export interface ContactData {
+  address: string
+  name: string
+  note: string
+  createdAt: number
+  /** A document is emptied, not deleted: another installation would publish it again */
+  deleted?: boolean
+}
+
 export interface RecordDataMap {
   treasury: TreasuryData
   project: ProjectData
   address: AddressData
   proposal: ProposalData
   txNote: TxNoteData
+  contact: ContactData
 }
 
 export type RecordData = RecordDataMap[RecordKind]
@@ -233,6 +244,12 @@ export interface ProposalView extends ProposalData {
   dirty: boolean
 }
 
+export interface ContactView extends Omit<ContactData, 'deleted'> {
+  id: string
+  dirty: boolean
+  conflict: boolean
+}
+
 export interface PendingView {
   id: string
   kind: RecordKind
@@ -274,6 +291,15 @@ export interface Settings {
   hideOnLock: boolean
   /** Coins from strangers below this amount are set aside, in duffs. 0 turns the filter off */
   dustLimit: bigint
+  /** Ask CoinGecko for the price of DASH */
+  showPrice: boolean
+}
+
+export interface Price {
+  usd: number
+  /** Percent in 24 hours */
+  change: number | null
+  time: number
 }
 
 export interface PinView {
@@ -332,6 +358,11 @@ export interface TreasuryView {
   projects: ProjectView[]
   addresses: AddressView[]
   proposals: ProposalView[]
+  contacts: ContactView[]
+  /** Contacts of other installations wait for the key, which needs the password once */
+  contactsLocked: boolean
+  /** null when it is turned off or not known */
+  price: Price | null
   transactions: LedgerEntry[]
   projectTransactions: Record<string, LedgerEntry[]>
   sends: SendView[]

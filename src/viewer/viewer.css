@@ -12,7 +12,7 @@ html, body { overflow: hidden; overscroll-behavior: none; } .phone-only { displa
   .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; } .stat { padding: 0; border: 0; }
   .tiles { grid-template-columns: minmax(0, 1fr); } .tabs { overflow-x: auto; } .toolbar { flex-wrap: wrap; } .toolbar .with-icon { flex-basis: 100%; }
   .entry { grid-template-columns: auto minmax(0, 1fr) auto; } .entry .where { display: none; } .money .zeros { display: none; }
-  .addresses .place { display: none; } table small { white-space: normal; } td .mono { font-size: 12px; }
+  .addresses .place { display: none; } table .row.tight { flex-wrap: nowrap; } table small { white-space: normal; } td .mono { font-size: 12px; }
   dialog { max-height: 100dvh; } dialog.drawer { width: 100%; max-width: 100%; border: 0; } .sides .chunks { font-size: 12px; } .side-row { padding: 8px 4px 8px 10px; } .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); }
   .welcome { padding: 24px 14px; }
 }

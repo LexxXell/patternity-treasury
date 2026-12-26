@@ -188,7 +188,7 @@ export class ShareController {
   private async authorized<T> (session: Session, password: string, work: (signer: PlatformSigner) => Promise<T>): Promise<T> {
     const locked = session.signer == null
 
-    await this.context.withSeed(session, password, async seed => this.context.ensureShareKey(session.workspace, seed))
+    await this.context.withSeed(session, password, async seed => this.context.ensureOwnerKeys(session.workspace, seed))
 
     if (locked) {
       await this.platform.unlock(password)

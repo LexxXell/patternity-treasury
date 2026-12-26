@@ -24,6 +24,8 @@ function check (name: string, passed: boolean, details: unknown = ''): void {
 async function visit (page: Page, url: string, name: string, expected: { balance: string, projects: string[] }): Promise<void> {
   const errors: string[] = []
   const hosts = new Set<string>()
+  // The service limits how often it answers, and a refusal is an error in the console
+  await page.route('https://api.coingecko.com/**', async route => await route.fulfill({ json: { dash: { usd: 30, usd_24h_change: 1.5 } }, headers: { 'access-control-allow-origin': '*' } }))
   const leaked: string[] = []
   // The text of the link and the bytes it stands for
   const code = url.split('#')[1].replace(/^[pu]\//, '')

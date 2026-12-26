@@ -104,6 +104,9 @@ function Security (props: { onChange: () => Promise<void> }) {
             <span className='with-unit'><input inputMode='decimal' aria-label='Dust limit' value={dust} onChange={event => setDust(event.target.value)} /><span>DASH</span></span>
             <button disabled={dust === shortDash(settings.dustLimit)} onClick={() => { void save(async () => { await call('treasury.updateSettings', { ...settings, dustLimit: Number(dust) === 0 ? 0n : parseDash(dust.replace(',', '.')) }) }) }}>Save</button>
           </Setting>
+          <Setting title='Value in US dollars' text='Asks CoinGecko for the price of DASH every few minutes. The request holds no amounts and no addresses, but CoinGecko sees your IP address.'>
+            <input type='checkbox' className='switch' role='switch' aria-label='Value in US dollars' checked={settings.showPrice} onChange={event => { void save(async () => { await call('treasury.updateSettings', { ...settings, showPrice: event.target.checked }); await call('core.refresh', null) }) }} />
+          </Setting>
           <Setting title='View without a password' text={view.keyringAvailable ? 'Opens balances and history with the system keyring. The first payment or publishing still needs the master password.' : 'This system has no secure keyring.'}>
             <input type='checkbox' className='switch' role='switch' aria-label='View without a password' checked={view.keyringEnabled} disabled={!view.keyringAvailable} onChange={event => { void save(async () => { await call('treasury.setKeyring', { enabled: event.target.checked }) }) }} />
           </Setting>

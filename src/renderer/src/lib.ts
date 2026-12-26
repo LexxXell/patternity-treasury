@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useState } from 'react'
 import type { Bridge, Channel, Input, Output } from '../../shared/api'
 import { formatDash, parseDash } from '../../shared/money'
-import type { TreasuryView } from '../../shared/types'
+import { findLookalike } from '../../shared/lookalike'
+import type { Price, TreasuryView } from '../../shared/types'
 
 declare global {
   interface Window { treasury: Bridge }
@@ -72,10 +73,44 @@ export function shortDash (value: bigint): string {
   return `${value < 0n ? '−' : ''}${whole}.${fraction}`
 }
 
+const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+
+/** Only for the eye, so the precision of a number is enough */
+export const inUsd = (value: bigint, price: Price): string => USD.format(Number(value) / 1e8 * price.usd)
+
 export const RESERVE_NAME = 'Treasury reserve'
 
 export function projectName (view: TreasuryView, id: string | null): string {
   return id == null ? RESERVE_NAME : view.projects.find(project => project.id === id)?.name ?? 'Unknown project'
+}
+
+const ADDRESS = { mainnet: /^[X7][1-9A-HJ-NP-Za-km-z]{25,34}$/, testnet: /^[y89][1-9A-HJ-NP-Za-km-z]{25,34}$/ }
+
+/** Only the shape, the main process verifies the checksum */
+export const isAddress = (view: TreasuryView, value: string): boolean => ADDRESS[view.network].test(value)
+
+export type KnownAddress = { kind: 'own', projectId: string | null, name: string, label: string } | { kind: 'contact', name: string }
+
+/** The name that stands for an address: the own project, or a contact */
+export function knownAddress (view: TreasuryView, address: string): KnownAddress | null {
+  const own = view.addresses.find(item => item.address === address)
+
+  if (own != null) {
+    return { kind: 'own', projectId: own.projectId, name: projectName(view, own.projectId), label: own.label }
+  }
+
+  const contact = view.contacts.find(item => item.address === address)
+
+  return contact != null ? { kind: 'contact', name: contact.name } : null
+}
+
+/** An address that this one could be mistaken for */
+export function lookalikeOf (view: TreasuryView, address: string): { address: string, name: string } | null {
+  return findLookalike(address, [
+    ...view.contacts.map(({ address, name }) => ({ address, name })),
+    ...view.addresses.map(({ address, projectId, label }) => ({ address, name: `${projectName(view, projectId)}, ${label}` })),
+    ...view.sends.map(({ recipient }) => ({ address: recipient, name: 'a recipient you paid before' }))
+  ]) ?? null
 }
 
 // The interface is in English, so the dates are too, whatever the system speaks

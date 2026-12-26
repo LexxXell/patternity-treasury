@@ -2,12 +2,13 @@ import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { z } from 'zod'
 import type { Api, Channel, Input, Output, Reply } from '../shared/api'
-import { EXPLORER_TX, MAX_DESIGN_LENGTH, MAX_DUST_LIMIT, MAX_LINK_LABEL, MAX_PICTURE_BYTES } from '../shared/constants'
+import { EXPLORER_TX, MAX_CONTACT_NOTE, MAX_DESIGN_LENGTH, MAX_DUST_LIMIT, MAX_LINK_LABEL, MAX_PICTURE_BYTES } from '../shared/constants'
 import { CoreController } from './controllers/CoreController'
 import { ExportController } from './controllers/ExportController'
 import { MetadataController } from './controllers/MetadataController'
 import { NameController } from './controllers/NameController'
 import { PlatformController } from './controllers/PlatformController'
+import { PriceController } from './controllers/PriceController'
 import { ShareController } from './controllers/ShareController'
 import { TreasuryController } from './controllers/TreasuryController'
 import { writeAtomic } from './services/WorkspaceStore'
@@ -65,6 +66,7 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
   const metadata = new MetadataController(context)
   const core = new CoreController(context)
   const platform = new PlatformController(context, core)
+  const prices = new PriceController(context)
   const names = new NameController(context, platform)
   const reports = new ExportController(context)
   const share = new ShareController(context, platform)
@@ -125,7 +127,7 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
     'treasury.removePin': { schema: nothing, run: async () => await treasury.removePin() },
     'treasury.changePassword': { schema: z.strictObject({ current: password, next: password }), run: async ({ current, next }) => await treasury.changePassword(current, next) },
     'treasury.setKeyring': { schema: z.strictObject({ enabled: z.boolean() }), run: async ({ enabled }) => await treasury.setKeyring(enabled) },
-    'treasury.updateSettings': { schema: z.strictObject({ autoLockMinutes: z.int().min(1).max(240), hideOnLock: z.boolean(), dustLimit: z.bigint().min(0n).max(MAX_DUST_LIMIT) }), run: async settings => await treasury.updateSettings(settings) },
+    'treasury.updateSettings': { schema: z.strictObject({ autoLockMinutes: z.int().min(1).max(240), hideOnLock: z.boolean(), dustLimit: z.bigint().min(0n).max(MAX_DUST_LIMIT), showPrice: z.boolean() }), run: async settings => await treasury.updateSettings(settings) },
     'treasury.update': { schema: z.strictObject(project), run: async input => await treasury.updateTreasury(input) },
 
     'share.create': { schema: z.strictObject({ label: z.string().trim().min(1, 'Name the link').max(MAX_LINK_LABEL), password }), run: async ({ label, password }) => await share.create(label, password) },
@@ -220,6 +222,8 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
       }),
       run: async ({ id, ...input }) => await metadata.saveProposal(id, input)
     },
+    'contact.save': { schema: z.strictObject({ id: id.nullable(), name, address: z.string().trim().min(1, 'Enter the address').max(100), note: z.string().trim().max(MAX_CONTACT_NOTE) }), run: async ({ id, ...input }) => await metadata.saveContact(id, input) },
+    'contact.remove': { schema: z.strictObject({ id }), run: async ({ id }) => await metadata.removeContact(id) },
     'txNote.save': { schema: z.strictObject({ txid, note: text, category: z.string().trim().max(100), projectId: id.nullable() }), run: async input => await metadata.saveTxNote(input) },
     'record.resolve': { schema: z.strictObject({ id, choice: z.enum(['local', 'remote']) }), run: async ({ id, choice }) => await metadata.resolveConflict(id, choice) },
 
@@ -227,7 +231,7 @@ export function createRoutes (context: TreasuryContext, desktop: Desktop): Route
     'name.register': { schema: z.strictObject({ projectId: id, label, password, source }), run: async input => await names.register(input) },
     'name.refresh': { schema: z.strictObject({ projectId: id }), run: async ({ projectId }) => await names.refresh(projectId) },
 
-    'core.refresh': { schema: nothing, run: async () => await core.refresh() },
+    'core.refresh': { schema: nothing, run: async () => { await Promise.all([core.refresh(), prices.refresh()]) } },
     'send.prepare': {
       schema: z.strictObject({ source, recipient: z.string().trim().min(1, 'Enter the recipient').max(100), amount, allowMixing: z.boolean(), note: text, category: z.string().trim().max(100) }),
       run: async input => await core.prepareSend(input)

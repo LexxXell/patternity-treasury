@@ -1,19 +1,21 @@
 import { useState } from 'react'
 import { formatDash } from '../../shared/money'
 import type { Counterparty, LedgerEntry } from '../../shared/types'
-import { AddressChunks, CategoryInput, Confirmations, Copy, entryTitle, Field, Modal, Money, Notice, OpenLink, Result, signedAmount } from './components'
-import { call, formatTime, projectName, useAction, useTreasury } from './lib'
+import { ContactModal } from './ContactModal'
+import { AddressChunks, AddressOwner, CategoryInput, Confirmations, Copy, entryTitle, Field, Modal, Money, Notice, OpenLink, Result, signedAmount } from './components'
+import { call, formatTime, knownAddress, projectName, useAction, useTreasury } from './lib'
 
-function Side (props: { side: Counterparty, single: boolean }) {
+function Side (props: { side: Counterparty, single: boolean, onSave?: (address: string) => void }) {
   const view = useTreasury()
   const { address, amount } = props.side
-  const own = view.addresses.find(item => item.address === address)
+  const known = address != null ? knownAddress(view, address) : null
 
   return (
     <div className='side-row'>
       <div>
         {address != null ? <AddressChunks value={address} /> : 'Dash Platform or data, without an address'}
-        {own != null && <div className='muted fine'>Your address: {own.label}, {projectName(view, own.projectId)}</div>}
+        {known != null && <div className='fine'><AddressOwner known={known} /></div>}
+        {known == null && address != null && props.onSave != null && <button type='button' className='link fine' onClick={() => props.onSave?.(address)}>Save to contacts</button>}
         {!props.single && amount != null && <div className='muted fine money'>{formatDash(amount)} DASH</div>}
       </div>
       {address != null && <Copy value={address} />}
@@ -25,6 +27,7 @@ export function TransactionModal (props: { entry: LedgerEntry, onClose: () => vo
   const view = useTreasury()
   const action = useAction()
   const { entry } = props
+  const [saving, setSaving] = useState<string | null>(null)
   const [note, setNote] = useState(entry.note)
   const [category, setCategory] = useState(entry.category)
   const changed = note !== entry.note || category !== entry.category
@@ -34,13 +37,17 @@ export function TransactionModal (props: { entry: LedgerEntry, onClose: () => vo
     }
   }
 
+  if (saving != null) {
+    return <ContactModal address={saving} onClose={() => setSaving(null)} />
+  }
+
   return (
     <Modal title={entryTitle(entry)} name='Transaction' kind='drawer' onClose={props.onClose} onSubmit={() => { void save() }} footer={changed ? <><button type='button' className='ghost' onClick={props.onClose}>Discard</button><button className='primary' disabled={action.busy}>Save note</button></> : undefined}>
       <div className='row'><span className='amount'><Money value={signedAmount(entry)} sign={entry.direction !== 'internal'} className={entry.direction} /><small>DASH</small></span></div>
       {entry.counterparties.length > 0 && (
         <section className='stack close'>
           <span className='muted'>{entry.direction === 'incoming' ? 'From' : 'To'}</span>
-          <div className='sides'>{entry.counterparties.map((side, index) => <Side key={index} side={side} single={entry.counterparties.length === 1} />)}</div>
+          <div className='sides'>{entry.counterparties.map((side, index) => <Side key={index} side={side} single={entry.counterparties.length === 1} onSave={entry.direction === 'outgoing' && !view.readOnly && view.recovery.complete ? setSaving : undefined} />)}</div>
           {entry.direction === 'incoming' && <span className='muted fine'>The coins came from here. A payment from an exchange or a service shows its address, not the person.</span>}
         </section>
       )}

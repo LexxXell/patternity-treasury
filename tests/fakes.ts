@@ -416,6 +416,8 @@ export class FakePlatform implements PlatformSource {
 
 export function createApp (chain: FakeChain, platformSource: FakePlatform, options: Partial<ContextOptions> = {}) {
   const context = new TreasuryContext({
+    // Tests ask no real service
+    priceSource: async () => { throw new Error('offline') },
     root: mkdtempSync(join(tmpdir(), 'patternity-treasury-test-')),
     kdfCost: 2 ** 10,
     coreSource: () => chain,

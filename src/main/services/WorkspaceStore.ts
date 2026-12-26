@@ -91,6 +91,8 @@ export interface Workspace {
   /** NDK keys that read metadata, they can not sign anything */
   metadataKey: string
   indexKey: string
+  /** Opens the contacts, which no link shows. null in a workspace of an earlier version */
+  contactKey: string | null
   xpubs: string[]
   treasuryId: string
   /** true when the phrase was generated here, so no other installation used it */
@@ -183,9 +185,9 @@ export async function writeAtomic (path: string, data: string | Uint8Array): Pro
 
 /** Reads a workspace of this or an earlier version */
 export function parseWorkspace (text: string): Workspace {
-  const workspace = { ...{ projectIdentities: {}, pin: null, sharing: emptySharing(null) }, ...deserialize<Workspace>(text) }
+  const workspace = { ...{ contactKey: null, projectIdentities: {}, pin: null, sharing: emptySharing(null) }, ...deserialize<Workspace>(text) }
 
-  return { ...workspace, settings: { ...{ dustLimit: DEFAULT_DUST_LIMIT }, ...workspace.settings } }
+  return { ...workspace, settings: { ...{ dustLimit: DEFAULT_DUST_LIMIT, showPrice: true }, ...workspace.settings } }
 }
 
 export class WorkspaceStore {

@@ -3,6 +3,7 @@ import { EXPLORER_TX } from '../shared/constants'
 import { CoreController } from '../main/controllers/CoreController'
 import { ExportController } from '../main/controllers/ExportController'
 import { PlatformController } from '../main/controllers/PlatformController'
+import { PriceController } from '../main/controllers/PriceController'
 import type { WorkspaceStore } from '../main/services/WorkspaceStore'
 import { TreasuryContext } from '../main/TreasuryContext'
 import { loadRecords, openSession } from './access'
@@ -27,6 +28,7 @@ export async function connect (link: string, onClose: () => void, onStep: (text:
   const { workspace } = await openSession(context, link)
   const core = new CoreController(context)
   const platform = new PlatformController(context, core)
+  const prices = new PriceController(context)
   const reports = new ExportController(context)
   const refresh = async (): Promise<void> => {
     if (Date.now() - (workspace.core.lastSync ?? 0) < FRESH_MS) {
@@ -35,7 +37,7 @@ export async function connect (link: string, onClose: () => void, onStep: (text:
 
     // Balances stay useful without the names, the view shows what is missing
     await loadRecords(context, platform).catch(() => {})
-    await core.refresh()
+    await Promise.all([core.refresh(), prices.refresh()])
   }
 
   const routes: { [K in Channel]?: (input: Input<K>) => unknown } = {
@@ -63,7 +65,7 @@ export async function connect (link: string, onClose: () => void, onStep: (text:
   onStep('Reading the encrypted records from Dash Platform…')
   await loadRecords(context, platform)
   onStep('Reading balances and history…')
-  await core.refresh()
+  await Promise.all([core.refresh(), prices.refresh()])
 
   return {
     invoke: async (channel, input) => {

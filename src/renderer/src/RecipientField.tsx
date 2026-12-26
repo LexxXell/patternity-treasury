@@ -1,19 +1,24 @@
-import { useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import type { AddressView } from '../../shared/types'
-import { Field, Money, Notice, ProjectGlyph } from './components'
+import { AddressOwner, Field, LookalikeNotice, Money, Notice, ProjectGlyph } from './components'
 import { Icon } from './icons'
-import { call, projectName, RESERVE_NAME, short, useAction, useTreasury } from './lib'
+import { call, knownAddress, projectName, RESERVE_NAME, short, useAction, useTreasury } from './lib'
 
-/** An address typed by hand, or one of a project picked from the list */
+/** An address typed by hand, or picked from the projects and the contacts. Typed letters of a name search in both */
 export function RecipientField (props: { value: string, onChange: (value: string) => void, valid: boolean, payingIds: Array<string | null> }) {
   const view = useTreasury()
   const action = useAction()
   const anchor = useRef<HTMLSpanElement>(null)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState<'all' | 'search' | null>(null)
   const [createdId, setCreatedId] = useState<string | null>(null)
   const { value, onChange, valid, payingIds } = props
   const own = view.addresses.find(({ address }) => address === value.trim())
-  const targets = [...view.projects.filter(({ archived }) => !archived).map(({ id, name, totals }) => ({ id: id as string | null, name, balance: totals.balance })), { id: null, name: RESERVE_NAME, balance: view.reserve.balance }]
+  const known = knownAddress(view, value.trim())
+  const needle = open === 'search' ? value.trim().toLowerCase() : ''
+  const matches = ({ name }: { name: string }): boolean => name.toLowerCase().includes(needle)
+  const targets = [...view.projects.filter(({ archived }) => !archived).map(({ id, name, totals }) => ({ id: id as string | null, name, balance: totals.balance })), { id: null, name: RESERVE_NAME, balance: view.reserve.balance }].filter(matches)
+  const contacts = view.contacts.filter(matches)
+  const visible = open != null && targets.length + contacts.length > 0
   const addressesOf = (projectId: string | null): AddressView[] => view.addresses.filter(address => address.projectId === projectId && address.branch === 0 && !address.archived)
   // A transfer to the address of a proposal would look like its funding
   const usual = (projectId: string | null): AddressView | undefined => addressesOf(projectId).find(({ id, purpose }) => purpose !== 'DAO Proposal' && !view.proposals.some(({ addressId }) => addressId === id))
@@ -21,13 +26,13 @@ export function RecipientField (props: { value: string, onChange: (value: string
   const others = own != null && own.branch === 0 ? addressesOf(own.projectId) : []
 
   useEffect(() => {
-    if (!open) {
+    if (open == null) {
       return
     }
 
     const outside = (event: Event): void => {
       if (anchor.current?.contains(event.target as Node) !== true) {
-        setOpen(false)
+        setOpen(null)
       }
     }
     window.addEventListener('pointerdown', outside)
@@ -45,49 +50,82 @@ export function RecipientField (props: { value: string, onChange: (value: string
     }
   }, [view.addresses, createdId, onChange])
 
+  const choose = (address: string): void => {
+    setOpen(null)
+    onChange(address)
+    anchor.current?.querySelector('input')?.focus()
+  }
+
   const pick = async (projectId: string | null): Promise<void> => {
-    setOpen(false)
     const address = usual(projectId)
 
     if (address != null) {
-      onChange(address.address)
+      choose(address.address)
 
       return
     }
 
+    setOpen(null)
     await action.run(async () => { setCreatedId(await call('address.create', { projectId, purpose: 'Operating Funds', label: 'Main', description: '' })) })
   }
 
-  const hint = value === ''
-    ? undefined
-    : !valid
-        ? `Not a ${view.network} address yet`
-        : own != null ? `Your own address: ${own.label}, ${projectName(view, own.projectId)}${pays(own.projectId) ? '. The same project pays, choose another one below' : ''}` : undefined
+  const onKeyDown = (event: KeyboardEvent): void => {
+    // Otherwise Escape closes the whole dialog
+    if (visible && event.key === 'Escape') {
+      event.preventDefault()
+      setOpen(null)
+      return
+    }
+
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
+      return
+    }
+
+    event.preventDefault()
+
+    if (!visible) {
+      setOpen('all')
+      return
+    }
+
+    const items = [...anchor.current?.querySelectorAll<HTMLButtonElement>('.recipients button:not(:disabled)') ?? []]
+    const position = items.indexOf(document.activeElement as HTMLButtonElement) + (event.key === 'ArrowDown' ? 1 : -1)
+
+    if (position < 0) {
+      anchor.current?.querySelector('input')?.focus()
+    } else {
+      items[Math.min(position, items.length - 1)]?.focus()
+    }
+  }
 
   return (
     <>
-      <Field label='Recipient address' tone={value !== '' && !valid ? 'bad' : undefined} hint={hint}>
-        <span className='with-button' ref={anchor} onKeyDown={event => {
-          // Otherwise Escape closes the whole dialog
-          if (open && event.key === 'Escape') {
-            event.preventDefault()
-            setOpen(false)
-          }
-        }}>
-          <input className='mono' value={value} autoFocus spellCheck={false} placeholder='Paste an address or choose a project' onChange={event => { setCreatedId(null); onChange(event.target.value) }} />
-          <button type='button' className='square' aria-label='Choose a project' aria-expanded={open} disabled={action.busy} onClick={() => setOpen(!open)}><span style={{ display: 'flex', transform: 'rotate(90deg)' }}><Icon name='chevron' /></span></button>
-          {open && (
+      <Field label='Recipient' tone={value !== '' && !valid && !visible ? 'bad' : undefined}
+        hint={value === '' || (visible && !valid) ? undefined : !valid ? `Not a ${view.network} address yet` : known != null ? <AddressOwner known={known} /> : 'Not in your contacts'}>
+        <span className='with-button' ref={anchor} onKeyDown={onKeyDown}>
+          <input className={value === '' ? '' : 'mono'} aria-label='Recipient address' value={value} autoFocus spellCheck={false} placeholder='Address, project or contact'
+            onChange={event => { setCreatedId(null); setOpen(event.target.value.trim() === '' ? null : 'search'); onChange(event.target.value) }} />
+          <button type='button' className='square' aria-label='Choose a recipient' aria-expanded={visible} disabled={action.busy} onClick={() => setOpen(visible ? null : 'all')}><Icon name='down' /></button>
+          {visible && (
             <span className='popover recipients'>
+              {targets.length > 0 && <span className='popover-head'>Inside the treasury</span>}
               {targets.map(target => (
                 <button key={target.id ?? ''} type='button' disabled={pays(target.id) || (usual(target.id) == null && !view.recovery.complete)} onClick={() => { void pick(target.id) }}>
                   <ProjectGlyph id={target.id} size={20} /><span className='grow ellipsis'>{target.name}</span>
                   {pays(target.id) ? <small>Pays now</small> : usual(target.id) == null ? <small>Creates an address</small> : <Money value={target.balance} />}
                 </button>
               ))}
+              {contacts.length > 0 && <span className='popover-head'>Contacts</span>}
+              {contacts.map(contact => (
+                <button key={contact.id} type='button' onClick={() => choose(contact.address)}>
+                  <Icon name='contact' size={20} /><span className='grow ellipsis'>{contact.name}</span><small className='mono'>{short(contact.address, 6)}</small>
+                </button>
+              ))}
             </span>
           )}
         </span>
       </Field>
+      {own != null && pays(own.projectId) && <Notice tone='warn'>{projectName(view, own.projectId)} pays to itself. Choose another project below, or another recipient.</Notice>}
       {own != null && others.length > 1 && (
         <Field label={`Address of ${projectName(view, own.projectId)}`}>
           <select value={own.address} onChange={event => onChange(event.target.value)}>
@@ -96,6 +134,7 @@ export function RecipientField (props: { value: string, onChange: (value: string
           </select>
         </Field>
       )}
+      {valid && <LookalikeNotice address={value.trim()} />}
       {action.error != null && <Notice tone='bad'>{action.error}</Notice>}
     </>
   )

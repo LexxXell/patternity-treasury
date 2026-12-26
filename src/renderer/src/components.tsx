@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Reac
 import QRCode from 'qrcode'
 import { CATEGORIES, PURPOSES } from '../../shared/constants'
 import { formatDash } from '../../shared/money'
-import type { LedgerEntry, ScopeTotals } from '../../shared/types'
+import type { LedgerEntry, ScopeTotals, TreasuryView } from '../../shared/types'
 import { Glyph, Icon, type IconName } from './icons'
-import { call, formatClock, formatDay, projectName, RESERVE_NAME, short, shortDash, splitDash, useAction, useTreasury, type Action } from './lib'
+import { type Action, ago, call, formatClock, formatDay, inUsd, type KnownAddress, knownAddress, lookalikeOf, projectName, RESERVE_NAME, short, shortDash, splitDash, useAction, useTreasury } from './lib'
 
 export type Tone = 'good' | 'warn' | 'bad' | 'info'
 
@@ -249,6 +249,47 @@ export function Copy (props: { value: string, label?: string, className?: string
   )
 }
 
+/** What the coins are worth. Coins of testnet are worth nothing, and that has to be said */
+export function Worth (props: { value: bigint, rate?: boolean }) {
+  const view = useTreasury()
+  const { price } = view
+
+  if (price == null) {
+    return null
+  }
+
+  const { change } = price
+
+  return (
+    <div className='worth'>
+      <span>≈ {inUsd(props.value, price)}{view.network === 'testnet' && <span className='muted'> if it were real DASH</span>}</span>
+      {props.rate === true && <span className='muted' title={`CoinGecko, ${ago(price.time)}`}>1 DASH = {inUsd(100_000_000n, price)}{change != null && <span className={change < 0 ? 'down' : 'up'}> {change < 0 ? '−' : '+'}{Math.abs(change).toFixed(1)}%</span>}</span>}
+    </div>
+  )
+}
+
+export function AddressOwner (props: { known: KnownAddress }) {
+  const { known } = props
+
+  return known.kind === 'own'
+    ? <span className='owner'><ProjectGlyph id={known.projectId} size={18} /><strong>{known.name}</strong><span className='muted'>{known.label}</span></span>
+    : <span className='owner'><Icon name='contact' size={16} /><strong>{known.name}</strong><span className='muted'>Contact</span></span>
+}
+
+export function LookalikeNotice (props: { address: string }) {
+  const view = useTreasury()
+  const similar = lookalikeOf(view, props.address)
+
+  return similar == null
+    ? null
+    : (
+      <Notice tone='bad'>
+        <strong>This is not the address of {similar.name}.</strong> Only the ends are the same. Scammers make such addresses and pay a trifle from them, so that you copy them from the history.
+        <span className='compare'><span>Entered</span><AddressChunks value={props.address} /><span>Known</span><AddressChunks value={similar.address} /></span>
+      </Notice>
+      )
+}
+
 /** Groups of four are how people compare an address with another screen */
 export function AddressChunks (props: { value: string }) {
   return <span className='chunks select' aria-label={props.value}>{props.value.match(/.{1,4}/g)?.map((part, index) => <b key={index}>{part}</b>)}</span>
@@ -308,10 +349,11 @@ export function entryTitle (entry: LedgerEntry): string {
 }
 
 /** The other side in a few characters. Senders are left to the details, because the coins may come from a service */
-function recipient (entry: LedgerEntry): string {
+function recipient (view: TreasuryView, entry: LedgerEntry): string {
   const [first, ...rest] = entry.counterparties
+  const known = first?.address != null ? knownAddress(view, first.address) : null
 
-  return entry.direction !== 'outgoing' || first?.address == null ? '' : ` · to ${short(first.address, 6)}${rest.length > 0 ? ` and ${rest.length} more` : ''}`
+  return entry.direction !== 'outgoing' || first?.address == null ? '' : ` · to ${known?.name ?? short(first.address, 6)}${rest.length > 0 ? ` and ${rest.length} more` : ''}`
 }
 
 export function DirectionIcon (props: { entry: LedgerEntry }) {
@@ -337,7 +379,7 @@ export function TransactionList (props: { entries: LedgerEntry[], onSelect: (ent
           first && <div className='day' key={`${day}-${index}`}>{day}</div>,
           <button key={entry.txid} type='button' className='entry' onClick={() => props.onSelect(entry)}>
             <DirectionIcon entry={entry} />
-            <span><span className='title'><span className='ellipsis'>{entryTitle(entry)}</span>{entry.dust && <Badge>Dust</Badge>}{entry.source === 'dao' && !entry.dust && <Badge tone='info'>DAO</Badge>}{!isFinal(entry) && <Confirmations entry={entry} />}</span><small className='ellipsis'>{entry.time != null ? formatClock(entry.time) : 'Now'}{recipient(entry)}{props.compact === true ? ` · ${place}` : entry.note !== '' && entry.category !== '' ? ` · ${entry.category}` : ''}</small></span>
+            <span><span className='title'><span className='ellipsis'>{entryTitle(entry)}</span>{entry.dust && <Badge>Dust</Badge>}{entry.source === 'dao' && !entry.dust && <Badge tone='info'>DAO</Badge>}{!isFinal(entry) && <Confirmations entry={entry} />}</span><small className='ellipsis'>{entry.time != null ? formatClock(entry.time) : 'Now'}{recipient(view, entry)}{props.compact === true ? ` · ${place}` : entry.note !== '' && entry.category !== '' ? ` · ${entry.category}` : ''}</small></span>
             <span className='where soft ellipsis'>{props.scoped === true ? <span className='mono muted'>{short(entry.txid, 6)}</span> : place}</span>
             <span><Money value={signedAmount(entry)} pad sign={entry.direction === 'incoming' || props.scoped === true} className={entry.direction} />{entry.uncertainty != null && <span title={entry.uncertainty}> ≈</span>}</span>
           </button>

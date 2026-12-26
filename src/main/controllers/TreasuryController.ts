@@ -354,6 +354,7 @@ export class TreasuryController {
         fingerprint,
         metadataKey: Buffer.from(ndk.deriveKey(seed, 'metadata-encryption', network)).toString('hex'),
         indexKey,
+        contactKey: Buffer.from(ndk.deriveKey(seed, 'contact-encryption', network)).toString('hex'),
         xpubs: Array.from({ length: XPUB_POOL }, (_, account) => keys.accountXpub(seed, network, account)),
         treasuryId: cipher.recordId(Buffer.from(indexKey, 'hex'), 'treasury:0'),
         createdHere,
@@ -368,7 +369,7 @@ export class TreasuryController {
         assetLocks: [],
         projectIdentities: {},
         sharing: emptySharing(Buffer.from(ndk.deriveKey(seed, 'share-management', network)).toString('hex')),
-        settings: { autoLockMinutes: 10, hideOnLock: false, dustLimit: DEFAULT_DUST_LIMIT },
+        settings: { autoLockMinutes: 10, hideOnLock: false, dustLimit: DEFAULT_DUST_LIMIT, showPrice: true },
         pin: null
       }
 

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { RESERVE_ACCOUNT } from '../../shared/constants'
-import type { AddressData, ProjectData, ProposalData, TxNoteData } from '../../shared/types'
+import type { AddressData, ContactData, LocalRecord, ProjectData, ProposalData, TxNoteData } from '../../shared/types'
 import { isPin } from '../services/VaultService'
 import type { Workspace } from '../services/WorkspaceStore'
 import type { TreasuryContext } from '../TreasuryContext'
@@ -137,6 +137,49 @@ export class MetadataController {
     await this.context.persist(session)
   }
 
+  /** The id follows from the address, so two installations never save the same one twice */
+  saveContact = async (id: string | null, input: Pick<ContactData, 'name' | 'address' | 'note'>): Promise<string> => {
+    const session = this.context.requireRecovered()
+    const { workspace } = session
+    this.context.keys.classifyAddress(input.address, workspace.network)
+
+    const own = this.context.owned(workspace).get(input.address)
+
+    if (own != null) {
+      throw new Error('This address is your own, it is already named after its project')
+    }
+
+    const current = id != null ? this.contact(workspace, id) : null
+    const others = this.context.recordsOf(workspace, 'contact').filter(record => record.id !== id && record.data.deleted !== true)
+    const same = others.find(({ data }) => data.address === input.address)
+
+    if (same != null) {
+      throw new Error(`This address is already saved as “${same.data.name}”`)
+    }
+
+    if (others.some(({ data }) => data.name.toLowerCase() === input.name.toLowerCase())) {
+      throw new Error('A contact with this name already exists')
+    }
+
+    const recordId = this.context.recordId(workspace, `contact:${input.address}`)
+    this.context.putRecord(workspace, 'contact', recordId, { ...input, createdAt: current?.data.createdAt ?? Date.now() })
+
+    if (id != null && id !== recordId) {
+      this.eraseContact(workspace, id)
+    }
+
+    await this.context.persist(session)
+
+    return recordId
+  }
+
+  removeContact = async (id: string): Promise<void> => {
+    const session = this.context.requireRecovered()
+    this.contact(session.workspace, id)
+    this.eraseContact(session.workspace, id)
+    await this.context.persist(session)
+  }
+
   resolveConflict = async (id: string, choice: 'local' | 'remote'): Promise<void> => {
     const session = this.context.requireSession()
     const { records } = session.workspace
@@ -148,6 +191,30 @@ export class MetadataController {
 
     records[position] = this.context.sync.resolve(records[position], choice, Date.now())
     await this.context.persist(session)
+  }
+
+  private contact (workspace: Workspace, id: string): LocalRecord<'contact'> {
+    const record = this.context.record(workspace, 'contact', id)
+
+    if (record == null || record.data.deleted === true) {
+      throw new Error('Contact not found')
+    }
+
+    if (record.conflict != null) {
+      throw new Error('Resolve the conflict of this record first')
+    }
+
+    return record
+  }
+
+  private eraseContact (workspace: Workspace, id: string): void {
+    // Not while something is published: the document may be on its way
+    if (this.context.record(workspace, 'contact', id)?.documentId == null && !this.context.busy) {
+      workspace.records = workspace.records.filter(record => record.id !== id)
+      return
+    }
+
+    this.context.putRecord(workspace, 'contact', id, { address: '', name: '', note: '', createdAt: 0, deleted: true })
   }
 
   // On a restored wallet an index may be used by a payment nobody described

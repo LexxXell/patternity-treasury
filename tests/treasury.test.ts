@@ -54,7 +54,7 @@ describe('Creation and access', () => {
 
   test('closes completely when the user prefers it', async () => {
     const { app } = await freshApp()
-    await app.treasury.updateSettings({ autoLockMinutes: 5, hideOnLock: true, dustLimit: 0n })
+    await app.treasury.updateSettings({ autoLockMinutes: 5, hideOnLock: true, dustLimit: 0n, showPrice: false })
     app.treasury.lock()
     expect(app.context.session).toBeNull()
   })
@@ -510,7 +510,7 @@ describe('Dust', () => {
 
   test('the filter is on in a treasury of an earlier version', () => {
     const { settings } = parseWorkspace(serialize({ settings: { autoLockMinutes: 5, hideOnLock: true } }))
-    expect(settings).toEqual({ autoLockMinutes: 5, hideOnLock: true, dustLimit: 10_000n })
+    expect(settings).toEqual({ autoLockMinutes: 5, hideOnLock: true, dustLimit: 10_000n, showPrice: true })
   })
 })
 

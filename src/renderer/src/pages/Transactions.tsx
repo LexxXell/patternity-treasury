@@ -3,7 +3,7 @@ import type { Direction, LedgerEntry } from '../../../shared/types'
 import { ExportMenu } from '../ExportButtons'
 import { Card, entryTitle, Result, TransactionList } from '../components'
 import { Icon } from '../icons'
-import { plural, projectName, RESERVE_NAME, useAction, useTreasury } from '../lib'
+import { knownAddress, plural, projectName, RESERVE_NAME, useAction, useTreasury } from '../lib'
 import { TransactionModal } from '../TransactionModal'
 
 const PAGE_SIZE = 100
@@ -35,7 +35,7 @@ export function Transactions () {
     const time = entry.time ?? Date.now()
 
     return (direction === '' || entry.direction === direction) && (address == null || entry.addresses.includes(address.address)) && time >= start && time <= end &&
-      (needle === '' || [entryTitle(entry), entry.category, entry.txid, ...entry.addresses, ...entry.counterparties.map(({ address }) => address ?? '')].some(value => value.toLowerCase().includes(needle)))
+      (needle === '' || [entryTitle(entry), entry.category, entry.txid, ...entry.addresses, ...entry.counterparties.flatMap(({ address }) => address != null ? [address, knownAddress(view, address)?.name ?? ''] : [])].some(value => value.toLowerCase().includes(needle)))
   })
   const filtered = needle !== '' || scope !== 'all' || direction !== '' || addressId !== '' || from !== '' || to !== ''
   const clear = (): void => {

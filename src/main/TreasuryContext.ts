@@ -1,5 +1,5 @@
 import { CONTRACT_REGISTRY, PIN_ATTEMPTS, RESERVE_ACCOUNT, SHARE_CONTRACT_REGISTRY, VIEWER_URL } from '../shared/constants'
-import type { AddressData, AddressView, AppState, Branch, LocalRecord, Network, PinView, RecordData, RecordDataMap, RecordKind, SharingView, TreasuryData, TreasuryView } from '../shared/types'
+import type { AddressData, AddressView, AppState, Branch, LocalRecord, Network, PinView, Price, RecordData, RecordDataMap, RecordKind, SharingView, TreasuryData, TreasuryView } from '../shared/types'
 import { encodePublicLink } from '../shared/viewLink'
 import { GAP_LIMIT } from './constants'
 import { CoreService, DashscanCoreSource, type CoreSource } from './services/CoreService'
@@ -7,8 +7,9 @@ import { ExportService } from './services/ExportService'
 import { KeyService } from './services/KeyService'
 import { LedgerService, outpoint, type OwnedMap, type TxAnnotation } from './services/LedgerService'
 import { MetadataCipher, type PayloadContext } from './services/MetadataCipher'
-import { NdkService } from './services/NdkService'
+import { NdkService, type NdkPurpose } from './services/NdkService'
 import { PlatformService, SdkPlatformSource, type PlatformSigner, type PlatformSource } from './services/PlatformService'
+import { coinGeckoPrice, type PriceSource } from './services/PriceService'
 import { ShareService } from './services/ShareService'
 import { SyncService } from './services/SyncService'
 import { TransactionService } from './services/TransactionService'
@@ -28,6 +29,7 @@ export interface ContextOptions {
   keyring?: Keyring
   coreSource?: (network: Network) => CoreSource
   platformSource?: (network: Network) => PlatformSource
+  priceSource?: PriceSource
   contractRegistry?: Record<Network, string | null>
   shareContracts?: Record<Network, string | null>
   onChange?: () => void
@@ -73,6 +75,9 @@ export class TreasuryContext {
   readonly keyring: Keyring | null
   readonly contractRegistry: Record<Network, string | null>
   readonly shareContracts: Record<Network, string | null>
+  priceSource: PriceSource
+  /** Public, the same for every treasury, so it is not stored */
+  price: Price | null = null
   session: Session | null = null
 
   private readonly coreSources = new Map<Network, CoreSource>()
@@ -84,6 +89,7 @@ export class TreasuryContext {
     this.store = options.store ?? new WorkspaceStore(options.root)
     this.vault = new VaultService(options.kdfCost)
     this.keyring = options.keyring ?? null
+    this.priceSource = options.priceSource ?? coinGeckoPrice
     this.contractRegistry = options.contractRegistry ?? CONTRACT_REGISTRY
     this.shareContracts = options.shareContracts ?? SHARE_CONTRACT_REGISTRY
   }
@@ -216,9 +222,12 @@ export class TreasuryContext {
     return Uint8Array.from(quick.seed)
   }
 
-  /** A workspace of an earlier version has no such key */
-  ensureShareKey ({ sharing, network }: Workspace, seed: Uint8Array): void {
-    sharing.key ??= Buffer.from(this.ndk.deriveKey(seed, 'share-management', network)).toString('hex')
+  /** A workspace of an earlier version lacks the keys that no link holds */
+  ensureOwnerKeys (workspace: Workspace, seed: Uint8Array): void {
+    const derive = (purpose: NdkPurpose): string => Buffer.from(this.ndk.deriveKey(seed, purpose, workspace.network)).toString('hex')
+
+    workspace.sharing.key ??= derive('share-management')
+    workspace.contactKey ??= derive('contact-encryption')
   }
 
   forgetSeed (): void {
@@ -383,6 +392,11 @@ export class TreasuryContext {
       projects: projects.map(({ entries: _, ...project }) => project),
       addresses,
       proposals: this.recordsOf(workspace, 'proposal').map(({ id, data, dirty }) => ({ ...data, id, dirty })),
+      contacts: this.recordsOf(workspace, 'contact').filter(({ data }) => data.deleted !== true)
+        .map(({ id, data: { address, name, note, createdAt }, dirty, conflict }) => ({ id, address, name, note, createdAt, dirty, conflict: conflict != null }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'en')),
+      contactsLocked: !this.readOnly && workspace.contactKey == null,
+      price: workspace.settings.showPrice ? this.price : null,
       transactions: all.entries,
       projectTransactions: Object.fromEntries([['', reserve.entries], ...projects.map(project => [project.id, project.entries])]),
       sends: workspace.sends.map(({ id, txid, recipient, amount, fee, status, createdAt, error }) => ({ id, txid, recipient, amount, fee, status, createdAt, error })),
@@ -481,6 +495,8 @@ export class TreasuryContext {
         return (data as RecordDataMap['address']).label
       case 'txNote':
         return `Note for ${(data as RecordDataMap['txNote']).txid.slice(0, 12)}…`
+      case 'contact':
+        return (data as RecordDataMap['contact']).deleted === true ? 'Removed contact' : (data as RecordDataMap['contact']).name
       default:
         return (data as RecordDataMap['project']).name
     }

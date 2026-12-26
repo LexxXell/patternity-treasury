@@ -14,6 +14,8 @@ const PATHS = {
   copy: 'M9 9h12v12H9zM5 15H3V3h12v2',
   check: 'm5 12 5 5L20 7',
   chevron: 'm9 6 6 6-6 6',
+  down: 'm6 9 6 6 6-6',
+  contact: 'M20 21a8 8 0 0 0-16 0M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z',
   back: 'M19 12H5M12 19l-7-7 7-7',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   external: 'M15 3h6v6M10 14 21 3M18 13v8H3V6h8',

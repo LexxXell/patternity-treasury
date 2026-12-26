@@ -8,6 +8,7 @@ import { ReceiveModal } from './ReceiveModal'
 import { RecoveryPanel } from './RecoveryPanel'
 import { SendModal } from './SendModal'
 import { Addresses } from './pages/Addresses'
+import { Contacts } from './pages/Contacts'
 import { Overview } from './pages/Overview'
 import { Platform } from './pages/Platform'
 import { ProjectPage } from './pages/ProjectPage'
@@ -16,8 +17,10 @@ import { Settings } from './pages/Settings'
 import { Transactions } from './pages/Transactions'
 
 const REFRESH_MS = 120_000
-const PAGES: Array<[Page, IconName]> = [['Overview', 'overview'], ['Projects', 'projects'], ['Transactions', 'transactions'], ['Addresses', 'addresses'], ['Platform', 'platform'], ['Settings', 'settings']]
-export type Page = 'Overview' | 'Projects' | 'Transactions' | 'Addresses' | 'Platform' | 'Settings'
+const PAGES: Array<[Page, IconName]> = [['Overview', 'overview'], ['Projects', 'projects'], ['Transactions', 'transactions'], ['Addresses', 'addresses'], ['Contacts', 'contact'], ['Platform', 'platform'], ['Settings', 'settings']]
+/** Nothing to show or to do there for the holder of a link */
+const OWNER_PAGES: Page[] = ['Contacts', 'Platform', 'Settings']
+export type Page = 'Overview' | 'Projects' | 'Transactions' | 'Addresses' | 'Contacts' | 'Platform' | 'Settings'
 /** A project, null for the reserve, undefined when no project is open */
 type ProjectId = string | null | undefined
 
@@ -27,6 +30,7 @@ export function App () {
   const [page, setPage] = useState<Page>('Overview')
   const [projectId, setProjectId] = useState<ProjectId>(undefined)
   const [dialog, setDialog] = useState<'send' | 'receive' | 'project' | null>(null)
+  const [recipient, setRecipient] = useState('')
   const [searching, setSearching] = useState(false)
   const refresh = useAction()
   const { run } = refresh
@@ -107,6 +111,7 @@ export function App () {
 
   const view = state.open
   const ready = view.recovery.complete && view.core.lastSync != null
+  const canSend = ready && view.totals.balance > 0n
   const go = (next: Page, project?: ProjectId): void => {
     setPage(next)
     setProjectId(project)
@@ -119,7 +124,7 @@ export function App () {
         <nav className='side' aria-label='Main'>
           <div className='brand'><span className='mark' /><span className='grow'><strong className='ellipsis' title={view.treasury.name}>{view.treasury.name}</strong><span className={`net ${view.network}`}>{view.network === 'mainnet' ? 'Mainnet' : 'Testnet, no real money'}</span></span></div>
           <div className='menu'>
-            {PAGES.filter(([item]) => !view.readOnly || (item !== 'Platform' && item !== 'Settings')).map(([item, icon]) => (
+            {PAGES.filter(([item]) => !view.readOnly || !OWNER_PAGES.includes(item)).map(([item, icon]) => (
               <button key={item} className={item === page && projectId === undefined ? 'active' : ''} aria-current={item === page && projectId === undefined ? 'page' : undefined} onClick={() => go(item)}><Icon name={icon} />{item}</button>
             ))}
           </div>
@@ -149,7 +154,7 @@ export function App () {
                 <button className='square' aria-label='Refresh' title='Refresh balances' disabled={refresh.busy} onClick={() => { void sync() }}><Icon name='refresh' className={refresh.busy ? 'spin' : ''} /></button>
                 {view.readOnly && <button className='square' aria-label='Close treasury' title='Close and forget the link' onClick={() => { void call('treasury.close', null) }}><Icon name='exit' /></button>}
                 {!view.readOnly && <><button onClick={() => setDialog('receive')} disabled={!view.recovery.complete}><Icon name='receive' size={16} />Receive</button>
-                <button className='primary' disabled={!ready || view.totals.balance === 0n} onClick={() => setDialog('send')}><Icon name='send' size={16} />Send</button></>}
+                <button className='primary' disabled={!canSend} onClick={() => { setRecipient(''); setDialog('send') }}><Icon name='send' size={16} />Send</button></>}
               </div>
             </header>
             {failed != null && <Notice tone='bad'>Balances could not be updated: {failed}. You see the state of {ago(view.core.lastSync)}.</Notice>}
@@ -160,12 +165,13 @@ export function App () {
             {page === 'Projects' && (projectId === undefined ? <Projects onOpen={id => go('Projects', id)} onCreate={() => setDialog('project')} /> : <ProjectPage key={projectId} id={projectId} />)}
             {page === 'Transactions' && <Transactions />}
             {page === 'Addresses' && <Addresses />}
+            {page === 'Contacts' && <Contacts canSend={canSend} onSend={address => { setRecipient(address); setDialog('send') }} />}
             {page === 'Platform' && <Platform />}
             {page === 'Settings' && <Settings state={state} onChange={reload} />}
           </div>
         </main>
       </div>
-      {dialog === 'send' && <SendModal projectId={projectId ?? null} onClose={() => setDialog(null)} />}
+      {dialog === 'send' && <SendModal recipient={recipient} projectId={projectId ?? null} onClose={() => setDialog(null)} />}
       {dialog === 'receive' && <ReceiveModal projectId={projectId ?? null} onClose={() => setDialog(null)} />}
       {dialog === 'project' && <ProjectModal onClose={() => setDialog(null)} onCreated={id => go('Projects', id)} />}
     </TreasuryState.Provider>

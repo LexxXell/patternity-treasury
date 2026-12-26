@@ -6,7 +6,7 @@ import { ago, call, formatTime, plural, projectName, readAmount, short, useActio
 
 type Dialog = 'register' | 'topUp' | 'find' | 'contract' | 'registerContract' | 'synchronize' | null
 
-const KINDS = { treasury: 'Treasury', project: 'Project', address: 'Address', proposal: 'DAO proposal', txNote: 'Note of a transaction' }
+const KINDS = { treasury: 'Treasury', project: 'Project', address: 'Address', proposal: 'DAO proposal', txNote: 'Note of a transaction', contact: 'Contact' }
 /** Measured on testnet, see docs/ARCHITECTURE.md */
 const RECORD_CREDITS = 40_000_000n
 const LOCK_STATUS = { signed: 'Signed, not sent', broadcast: 'Waiting for the network lock', proved: 'Locked, not credited yet', done: 'Done' }
