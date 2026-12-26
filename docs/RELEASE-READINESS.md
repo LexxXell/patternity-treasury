@@ -13,7 +13,7 @@ other features wait for the next cycle.
 | What | For testnet | For mainnet with real funds |
 | --- | --- | --- |
 | Professional review. Two reviews by another AI model are done, see [Security](SECURITY.md#audits-by-the-author) | recommended | **blocks** |
-| Packages for Windows and macOS built and started by the release workflow | **blocks** | **blocks** |
+| Packages for Windows, macOS and Linux built and started by the release workflow | **blocks** | **blocks** |
 | Data Contracts of records and of links on mainnet | no | **blocks** publishing, recovery of records, links and donations |
 | A test with a small real payment | no | **blocks** |
 

@@ -67,6 +67,9 @@ jobs:
           test -n "$opened"
           grep -q 'running on native dpp' app.log
           echo "Opened after $attempt s"
+      - name: Start the packaged application on Linux
+        if: matrix.target == 'linux'
+        run: bash scripts/startPackage.sh dist/*.AppImage
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         if: always()
         with:
