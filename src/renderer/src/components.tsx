@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import QRCode from 'qrcode'
+import { sameAsset } from '../../shared/assets'
 import { CATEGORIES, PURPOSES } from '../../shared/constants'
 import { FUNDING_TYPES, type FundingType } from '../../shared/funding'
 import { formatUnits } from '../../shared/money'
@@ -32,6 +33,31 @@ export function Money (props: { value: bigint, sign?: boolean, pad?: boolean, cl
     <span className={`money ${props.className ?? ''}`} title={`${formatUnits(value, asset.decimals)} ${asset.symbol}`}>
       {value < 0n ? '−' : props.sign === true ? '+' : ''}{whole}<span className='fraction'>.{fraction}</span>{props.pad === true && zeros !== '' && <span className='zeros' aria-hidden='true'>{zeros}</span>}
     </span>
+  )
+}
+
+/** A viewer has no local payment reservations. Only the owner sees what can be spent. */
+export function Availability (props: { projectId?: string | null }) {
+  const view = useTreasury()
+  const wallet = view.wallets.find(item => item.canSpend && item.network === view.network && sameAsset(item.asset, view.asset))
+
+  if (wallet == null || view.readOnly || !view.recovery.complete || view.core.lastSync == null || view.core.lastError != null || view.core.warning != null) {
+    return null
+  }
+
+  const accounts = wallet.accounts.filter(account => props.projectId === undefined || account.projectId === props.projectId)
+  const balance = accounts.reduce((total, account) => total + account.balance, 0n)
+  const available = accounts.reduce((total, account) => total + account.available, 0n)
+
+  if (available >= balance) {
+    return null
+  }
+
+  return (
+    <div className='availability fine'>
+      <span>Available before fees <strong className='money'>{shortDash(available)} {wallet.asset.symbol}</strong></span>
+      <span>Pending or reserved <strong className='money'>{shortDash(balance - available)} {wallet.asset.symbol}</strong></span>
+    </div>
   )
 }
 
@@ -347,12 +373,15 @@ export function ProjectSelect (props: { value: string | null, onChange: (value: 
   const balance = (value: bigint): string => props.balances === true ? ` · ${shortDash(value)} ${view.asset.symbol}` : ''
 
   return (
-    <Field label={props.label ?? 'Project'}>
-      <select value={props.value ?? ''} onChange={event => props.onChange(event.target.value === '' ? null : event.target.value)}>
-        <option value=''>{RESERVE_NAME}{balance(view.reserve.balance)}</option>
-        {view.projects.filter(project => !project.archived || project.id === props.value).map(project => <option key={project.id} value={project.id}>{project.name}{balance(project.totals.balance)}</option>)}
-      </select>
-    </Field>
+    <>
+      <Field label={props.label ?? 'Project'}>
+        <select value={props.value ?? ''} onChange={event => props.onChange(event.target.value === '' ? null : event.target.value)}>
+          <option value=''>{RESERVE_NAME}{balance(view.reserve.balance)}</option>
+          {view.projects.filter(project => !project.archived || project.id === props.value).map(project => <option key={project.id} value={project.id}>{project.name}{balance(project.totals.balance)}</option>)}
+        </select>
+      </Field>
+      {props.balances === true && <Availability projectId={props.value} />}
+    </>
   )
 }
 

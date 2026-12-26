@@ -90,6 +90,10 @@ summary { width: fit-content; cursor: pointer; color: var(--soft); font-weight: 
 .steps { display: grid; } .steps li { display: flex; align-items: center; gap: 13px; min-height: 56px; border-top: 1px solid var(--line); } .steps li:first-child { border-top: 0; } .step-mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--muted); font-size: 12px; font-weight: 600; } .done .step-mark { border-color: transparent; background: rgba(95, 214, 162, .15); color: var(--good); } .done strong { color: var(--muted); font-weight: 500; }
 .allocation { display: grid; margin: 0 -8px; } .allocation button { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 5px 11px; min-height: 0; padding: 9px 8px; border: 0; text-align: left; font-weight: 500; } .allocation .bar { grid-column: 2 / -1; height: 3px; border-radius: 2px; background: rgba(165, 173, 255, .1); overflow: hidden; } .bar i { display: block; height: 100%; border-radius: 2px; background: var(--violet); }
 
+.availability { display: flex; flex-wrap: wrap; gap: 6px 24px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: rgba(12, 10, 36, .44); color: var(--soft); }
+.availability strong { margin-left: 4px; color: var(--text); }
+.availability span:last-child strong { color: var(--warn); }
+
 /* Lists */
 .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .toolbar .with-icon { flex: 1 1 150px; } .toolbar select { flex: 0 1 130px; width: 130px; } .toolbar select.wide { flex-basis: 200px; width: 200px; } .toolbar input[type=date] { width: 148px; }
 .day { padding: 16px 0 5px; color: var(--muted); font-size: 12.5px; font-weight: 500; } .entries > .day:first-child { padding-top: 0; }

@@ -7,7 +7,7 @@ import { FundingModal, FundingTable } from '../FundingSources'
 import { Icon } from '../icons'
 import { Names } from '../NamesCard'
 import { ProjectModal } from './Projects'
-import { Badge, Card, FormModal, Menu, Money, Notice, OpenLink, PasswordField, ProjectGlyph, Result, Tabs, Totals, TransactionList, Worth } from '../components'
+import { Availability, Badge, Card, FormModal, Menu, Money, Notice, OpenLink, PasswordField, ProjectGlyph, Result, Tabs, Totals, TransactionList, Worth } from '../components'
 import { call, projectName, shortDash, useAction, useTreasury } from '../lib'
 import { TransactionModal } from '../TransactionModal'
 
@@ -65,6 +65,7 @@ export function ProjectPage (props: { id: string | null }) {
           </div>
         </div>
         <div><div className='amount'><Money value={totals.balance} /><small>{symbol}</small></div><Worth value={totals.balance} />{totals.unconfirmed > 0n && <span className='muted fine'>{shortDash(totals.unconfirmed)} of it is not confirmed yet</span>}</div>
+        <Availability projectId={id} />
         <Totals totals={totals} transfers />
       </Card>
       <Result action={action} />

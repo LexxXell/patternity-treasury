@@ -3,7 +3,7 @@ import type { Page } from '../App'
 import { Backdrop } from '../Backdrop'
 import { BalanceChart } from '../BalanceChart'
 import { DiscardButton } from '../DiscardButton'
-import { Card, Money, Notice, ProjectGlyph, Result, Totals, TransactionList, Worth } from '../components'
+import { Availability, Card, Money, Notice, ProjectGlyph, Result, Totals, TransactionList, Worth } from '../components'
 import { Icon } from '../icons'
 import type { LedgerEntry } from '../../../shared/types'
 import { call, formatTime, knownAddress, projectName, RESERVE_NAME, short, shortDash, useAction, useTreasury } from '../lib'
@@ -32,6 +32,7 @@ export function Overview (props: { onPage: (page: Page) => void, onPlatform: () 
           </div>
           <BalanceChart entries={view.transactions.filter(({ dust }) => !dust)} balance={totals.balance} />
         </div>
+        <Availability />
         <Totals totals={totals} />
       </Card>
       <Setup {...props} />

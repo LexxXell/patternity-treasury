@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { WalletView } from '../../../shared/types'
-import { Card, Money, OpenRow, ProjectGlyph, Tabs, Worth } from '../components'
+import { Availability, Card, Money, OpenRow, ProjectGlyph, Tabs, Worth } from '../components'
 import { plural, projectName, useTreasury } from '../lib'
 import { Addresses } from './Addresses'
 import { Contacts } from './Contacts'
@@ -33,6 +33,7 @@ function Wallet (props: { wallet: WalletView, onProject: (id: string | null) => 
   return (
     <Card className='flush' title={`${asset.name} wallet`} actions={<span className='muted'>{view.network === 'mainnet' ? 'Mainnet' : 'Testnet'} · {plural(accounts.length, 'account')}</span>}>
       <div><div className='amount'><Money value={balance} /><small>{asset.symbol}</small></div><Worth value={balance} /></div>
+      <Availability />
       <table className='addresses'>
         <thead><tr><th>Account</th><th className='place'>Derivation path</th><th className='right'>Balance, {asset.symbol}</th></tr></thead>
         <tbody>
