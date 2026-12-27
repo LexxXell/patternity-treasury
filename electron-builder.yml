@@ -24,7 +24,10 @@ electronFuses:
 toolsets:
   appimage: 1.0.3
 linux:
-  icon: resources/icon.png
+  # Every size, small ones are not scaled down by the desktop
+  icon: build/icons
+  # The launcher and the window have to name the same class, otherwise the window has no icon
+  syncDesktopName: true
   target:
     - target: AppImage
       arch: x64
@@ -40,7 +43,7 @@ win:
       arch: x64
   artifactName: ${name}-${version}-${arch}-setup.${ext}
 mac:
-  icon: resources/icon.png
+  icon: build/icon-mac.png
   category: public.app-category.finance
   # Ad-hoc signature: there is no Apple certificate, and Apple Silicon starts no unsigned code
   identity: '-'

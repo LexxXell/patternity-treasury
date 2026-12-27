@@ -3,6 +3,11 @@
 All versions are previews without an independent audit. Versions without a link were not
 released as packages.
 
+## Unreleased
+
+- The application has an icon of its own, in the family of the marks of Patternity and EngiScrolls.
+- On Linux the window belongs to its launcher, so the dock shows the icon.
+
 ## v0.5.2 — 2026-12-28
 
 - **A receipt no longer disappears for a few minutes.** Coins that arrived and were spent before the next block were counted in the balance, but the receipt was missing from the history, the received total and the reports until that block. The same is fixed in the viewer.
