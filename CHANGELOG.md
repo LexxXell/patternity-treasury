@@ -3,6 +3,10 @@
 All versions are previews without an independent audit. Versions without a link were not
 released as packages.
 
+## v0.5.1 — 2026-12-27
+
+- The AppImage starts without `libfuse2`, which new Linux systems do not install. The application itself did not change.
+
 ## v0.5.0 — 2026-12-27
 
 - **Not compatible with earlier builds.** Local files, backups, records and links made before this version are not supported, also where they still open. Create a new treasury and move the funds to it: the recovery phrase of the old one still gives access to them.
