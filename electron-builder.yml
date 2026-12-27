@@ -20,6 +20,9 @@ electronFuses:
   enableNodeCliInspectArguments: false
   onlyLoadAppFromAsar: true
   enableEmbeddedAsarIntegrityValidation: true
+# The runtime of the AppImage has FUSE built in. The default one needs libfuse2, which new systems lack
+toolsets:
+  appimage: 1.0.3
 linux:
   icon: resources/icon.png
   target:
