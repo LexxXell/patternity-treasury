@@ -3,9 +3,9 @@
 All versions are previews without an independent audit. Versions without a link were not
 released as packages.
 
-## Unreleased
+## v0.5.3 — 2026-12-28
 
-- The application has an icon of its own, in the family of the marks of Patternity and EngiScrolls.
+- The application and the viewer have a mark of their own, in the family of Patternity and EngiScrolls.
 - On Linux the window belongs to its launcher, so the dock shows the icon.
 
 ## v0.5.2 — 2026-12-28

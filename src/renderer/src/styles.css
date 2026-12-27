@@ -62,7 +62,7 @@ summary { width: fit-content; cursor: pointer; color: var(--soft); font-weight: 
 /* Shell */
 .shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); height: 100%; }
 .side { display: flex; flex-direction: column; gap: 18px; min-height: 0; padding: 18px 12px 12px; background: var(--side); border-right: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 0 8px; } .brand strong { display: block; font-weight: 600; line-height: 1.3; } .mark { flex: none; width: 30px; height: 30px; background: url('./mark.svg') center / contain no-repeat; }
+.brand { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 0 8px; } .brand strong { display: block; font-weight: 600; line-height: 1.3; } .mark { flex: none; width: 30px; height: 30px; background: url('./mark.svg') center / contain no-repeat; box-shadow: 0 0 0 1px rgba(165, 173, 255, .3); }
 .net { font-size: 12px; color: var(--muted); } .net.testnet { color: var(--warn); }
 .menu { display: grid; gap: 2px; } .side-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; margin: 0 -4px; padding: 2px 4px; }
 .menu button { justify-content: flex-start; gap: 11px; width: 100%; min-height: 34px; padding: 0 8px; border: 0; color: var(--muted); font-weight: 500; text-align: left; } .menu button:hover:not(:disabled) { color: var(--text); } .menu button.active { background: rgba(165, 173, 255, .13); color: var(--text); } .menu button.active .icon { color: var(--peri); }
