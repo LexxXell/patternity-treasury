@@ -3,6 +3,11 @@
 All versions are previews without an independent audit. Versions without a link were not
 released as packages.
 
+## v0.5.2 — 2026-12-28
+
+- **A receipt no longer disappears for a few minutes.** Coins that arrived and were spent before the next block were counted in the balance, but the receipt was missing from the history, the received total and the reports until that block. The same is fixed in the viewer.
+- Remaining limit: when such coins are paid out completely, without change, a computer or link that saw neither of the two transactions shows both only after the block.
+
 ## v0.5.1 — 2026-12-27
 
 - The AppImage starts without `libfuse2`, which new Linux systems do not install. The application itself did not change.

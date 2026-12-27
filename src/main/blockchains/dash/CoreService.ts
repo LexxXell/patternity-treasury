@@ -323,13 +323,15 @@ export class CoreService {
     const previousTxs = new Map(request.previous.txs.map(tx => [tx.txid, tx]))
     const txs = new Map<string, CoreTx>()
 
-    const snapshots = await mapLimit([...infos.values()], 6, async (info): Promise<[string, AddressSnapshot] | null> => {
+    const snapshots = new Map<string, AddressSnapshot>()
+
+    const read = async (info: AddressInfo, expected: boolean): Promise<void> => {
       const outputs = utxos.filter(utxo => utxo.address === info.address).map(utxo => `${utxo.txid}:${utxo.vout}:${utxo.height ?? ''}`).sort().join(',')
 
       const empty = info.txCount === 0 && outputs === ''
 
-      if (empty && !watched.has(info.address)) {
-        return null
+      if (empty && !expected) {
+        return
       }
 
       const previous = request.previous.addresses[info.address]
@@ -346,11 +348,29 @@ export class CoreService {
       history.forEach(tx => txs.set(tx.txid, tx))
 
       if (empty && history.length === 0) {
-        return null
+        return
       }
 
-      return [info.address, { txCount: info.txCount, balance: info.balance, utxos: outputs, txids: [...new Set(history.map(tx => tx.txid))] }]
-    })
+      snapshots.set(info.address, { txCount: info.txCount, balance: info.balance, utxos: outputs, txids: [...new Set(history.map(tx => tx.txid))] })
+    }
+
+    await mapLimit([...infos.values()], 6, async info => await read(info, watched.has(info.address)))
+
+    // The source counts only transactions in blocks. An address that received and spent before the
+    // next block looks unused, only the transaction that spent its coins names it
+    const followed = new Set(watched)
+
+    for (;;) {
+      const missed = [...new Set([...txs.values()].filter(({ height }) => height == null).flatMap(({ inputs }) => inputs.map(({ address }) => address)))]
+        .flatMap(address => address != null && !snapshots.has(address) && !followed.has(address) ? infos.get(address) ?? [] : [])
+
+      if (missed.length === 0) {
+        break
+      }
+
+      missed.forEach(({ address }) => followed.add(address))
+      await mapLimit(missed, 6, async info => await read(info, true))
+    }
 
     const highest = [...utxos, ...txs.values()].reduce((top, { height }) => Math.max(top, height ?? 0), 0)
     // A block may arrive during the scan
@@ -360,7 +380,7 @@ export class CoreService {
       throw new Error('Core data source returned a transaction above the end of the chain')
     }
 
-    return { tip, addresses: Object.fromEntries(snapshots.filter(snapshot => snapshot != null)), txs: [...txs.values()], utxos, lastUsed, accounts }
+    return { tip, addresses: Object.fromEntries(snapshots), txs: [...txs.values()], utxos, lastUsed, accounts }
   }
 
   /** Histories stored by earlier versions do not tell which coins were spent */

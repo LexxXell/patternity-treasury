@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes v0.5.1.
+This document describes v0.5.2.
 
 ![The window, the main process, the keys and the network](images/architecture.svg)
 
@@ -190,6 +190,9 @@ of creation. The network charges the real price.
 
 Dashscan, queried by lists of addresses, each list from one account. An xpub never leaves the
 main process, except in the records of a shared treasury, see [Sharing](SHARING.md).
+Dashscan counts only transactions in blocks, so an address that received and spent before the next
+block looks unused. The scan finds it by the unconfirmed transaction that spent its coins.
+
 Payments are broadcast through DAPI. Dashscan shows them some seconds later, not always for both
 sides at once. Until then the balance and the history are its last state plus the payments signed
 here that the network accepted (`LedgerService.withOwn`), and it is asked every 10 seconds. A

@@ -1,7 +1,7 @@
 # User guide
 
 This document describes Patternity Treasury for the people who use it. It applies to
-v0.5.1.
+v0.5.2.
 
 - [Install](#install)
 - [Terms](#terms)
@@ -20,7 +20,7 @@ v0.5.1.
 ## Install
 
 Download the file for your system from
-[release v0.5.1](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.5.1)
+[release v0.5.2](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.5.2)
 and compare its SHA-256 with the line in `SHA256SUMS`.
 
 **Windows.** `Get-FileHash <file>` in PowerShell prints the hash. The installer has no
@@ -33,11 +33,11 @@ Privacy & Security → Open Anyway**.
 **Linux.** `sha256sum <file>` prints the hash.
 
 ```bash
-chmod +x patternity-treasury-0.5.1-x86_64.AppImage
-./patternity-treasury-0.5.1-x86_64.AppImage
+chmod +x patternity-treasury-0.5.2-x86_64.AppImage
+./patternity-treasury-0.5.2-x86_64.AppImage
 ```
 
-or `sudo apt install ./patternity-treasury-0.5.1-amd64.deb`.
+or `sudo apt install ./patternity-treasury-0.5.2-amd64.deb`.
 
 ---
 
@@ -186,7 +186,7 @@ time of changes are public.
 If two installations changed the same record, the application shows both versions and
 you choose one.
 
-On mainnet no Data Contract is registered in v0.5.1. Use
+On mainnet no Data Contract is registered in v0.5.2. Use
 **Settings → Backups → Metadata backup** there.
 
 ---

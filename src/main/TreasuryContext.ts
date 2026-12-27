@@ -402,15 +402,19 @@ export class TreasuryContext {
     return this.ownTransactions(workspace).some(({ entry: { txid }, sentAt }) => waiting.has(txid) && Date.now() - sentAt < SEND_VISIBLE_MS)
   }
 
-  /** Where the outputs of own payments are expected, the source is asked about them in any case */
+  /** Addresses of payments that are not in a block yet, the source is asked about them in any case: it counts only blocks */
   watched (workspace: Workspace): string[] {
     const owned = this.owned(workspace)
     const heights = new Map(workspace.core.txs.map(({ txid, height }) => [txid, height]))
     const { waiting } = this.coins(workspace, owned)
 
-    return [...new Set(this.ownTransactions(workspace)
+    const own = this.ownTransactions(workspace)
       .filter(({ entry: { txid }, accepted }) => accepted && (waiting.has(txid) || heights.get(txid) == null))
-      .flatMap(({ entry }) => entry.outputs.flatMap(({ address }) => address != null && owned.has(address) ? [address] : [])))]
+      .map(({ entry }) => entry)
+
+    return [...new Set([...own, ...workspace.core.txs.filter(({ height }) => height == null)]
+      .flatMap(({ inputs, outputs }) => [...inputs, ...outputs])
+      .flatMap(({ address }) => address != null && owned.has(address) ? [address] : []))]
   }
 
   /**
