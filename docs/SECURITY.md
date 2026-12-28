@@ -1,6 +1,6 @@
 # Security
 
-This document applies to v0.5.4. There was no independent audit.
+This document applies to v0.5.5. There was no independent audit.
 
 ## Report a vulnerability
 

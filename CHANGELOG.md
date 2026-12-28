@@ -3,7 +3,7 @@
 All versions are previews without an independent audit. Versions without a link were not
 released as packages.
 
-## Unreleased
+## v0.5.5 — 2026-12-28
 
 - The mark of the application is redrawn: the nib has the same width as the letter.
 - **Settings show where something needs attention.** The tab Dash Platform has the number of unpublished changes, and the status in the side bar leads to the block with the next step: a conflict, the missing identity or publishing.

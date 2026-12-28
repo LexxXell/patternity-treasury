@@ -1,6 +1,6 @@
 <!-- site-name: Patternity Treasury -->
 <!-- site-tagline: A local desktop treasury for organizations, recoverable from one phrase. -->
-<!-- site-status: Preview v0.5.4 -->
+<!-- site-status: Preview v0.5.5 -->
 <!-- site-track: engineering -->
 <!-- site-links: [User guide](docs/USER-GUIDE.md) [Security](docs/SECURITY.md) [Architecture](docs/ARCHITECTURE.md) -->
 <!-- site-image: ![Overview of a testnet treasury](docs/images/overview.png) -->
@@ -18,7 +18,7 @@ Dash is the only supported blockchain today.
 
 It is free: no subscriptions and no service fees. There is no server, no account and no telemetry.
 
-[Download](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.5.4) ·
+[Download](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.5.5) ·
 [User guide](docs/USER-GUIDE.md) ·
 [Recovery](docs/RECOVERY.md) ·
 [Security](docs/SECURITY.md) ·
@@ -32,7 +32,7 @@ It is free: no subscriptions and no service fees. There is no server, no account
 
 | | |
 | --- | --- |
-| Version | v0.5.4, preview |
+| Version | v0.5.5, preview |
 | Testnet | All functions. The Data Contract is registered |
 | Mainnet | Payments and local records, not tested with real funds. Publishing of records needs a Data Contract, which is not registered |
 | Review | By the author and by another AI model. No independent audit |
@@ -81,14 +81,14 @@ The number of records, their approximate size and the time of every change are p
 ## Install
 
 Packages are attached to
-[release v0.5.4](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.5.4).
+[release v0.5.5](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.5.5).
 
 | System | File |
 | --- | --- |
-| Windows, x64 | `patternity-treasury-0.5.4-x64-setup.exe` |
-| macOS, Apple Silicon | `patternity-treasury-0.5.4-mac-arm64.dmg` |
-| macOS, Intel | `patternity-treasury-0.5.4-mac-x64.dmg` |
-| Linux, x64 | `patternity-treasury-0.5.4-x86_64.AppImage` or `patternity-treasury-0.5.4-amd64.deb` |
+| Windows, x64 | `patternity-treasury-0.5.5-x64-setup.exe` |
+| macOS, Apple Silicon | `patternity-treasury-0.5.5-mac-arm64.dmg` |
+| macOS, Intel | `patternity-treasury-0.5.5-mac-x64.dmg` |
+| Linux, x64 | `patternity-treasury-0.5.5-x86_64.AppImage` or `patternity-treasury-0.5.5-amd64.deb` |
 
 The packages have no publisher certificate, so Windows and macOS show a warning.
 Compare the file with `SHA256SUMS` of the release before the first start. The

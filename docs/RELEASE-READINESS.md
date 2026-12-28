@@ -1,6 +1,6 @@
 # Release readiness
 
-State of 2026-12-27, for v0.5.4.
+State of 2026-12-27, for v0.5.5.
 
 ## Feature freeze
 
