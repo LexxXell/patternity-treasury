@@ -3,6 +3,10 @@
 All versions are previews without an independent audit. Versions without a link were not
 released as packages.
 
+## Unreleased
+
+- The mark of the application is redrawn: the nib has the same width as the letter.
+
 ## v0.5.4 — 2026-12-28
 
 - **The balance chart can be zoomed.** Ctrl and the wheel zoom around the cursor, dragging moves the chart, a double click shows all of it. The buttons 24h, 7d, 30d and 1y work on a phone as well.

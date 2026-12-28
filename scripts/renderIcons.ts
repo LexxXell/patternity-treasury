@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core'
 const svg = readFileSync('resources/icon.svg', 'utf8')
 const content = svg.replace(/<\/?svg[^>]*>/g, '')
 // The grid of Apple: 824 of 1024 points with round corners
-const mac = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><clipPath id="shape"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath><g clip-path="url(#shape)"><g transform="translate(100 100) scale(8.24)">${content}</g></g></svg>`
+const mac = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><clipPath id="shape"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath><g clip-path="url(#shape)"><g transform="translate(100 100) scale(${824 / 128})">${content}</g></g></svg>`
 const browser = await chromium.launch({ channel: 'chrome' })
 const page = await browser.newPage()
 
