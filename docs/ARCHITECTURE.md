@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes v0.5.3.
+This document describes v0.5.4.
 
 ![The window, the main process, the keys and the network](images/architecture.svg)
 

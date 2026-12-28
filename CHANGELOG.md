@@ -3,6 +3,11 @@
 All versions are previews without an independent audit. Versions without a link were not
 released as packages.
 
+## v0.5.4 — 2026-12-28
+
+- **The balance chart can be zoomed.** Ctrl and the wheel zoom around the cursor, dragging moves the chart, a double click shows all of it. The buttons 24h, 7d, 30d and 1y work on a phone as well.
+- A part of the history uses the full height, its highest and lowest balance are written beside it. A dot marks the present, a fading line means that the history goes on, and the bar below shows which part is visible.
+
 ## v0.5.3 — 2026-12-28
 
 - The application and the viewer have a mark of their own, in the family of Patternity and EngiScrolls.

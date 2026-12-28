@@ -1,7 +1,7 @@
 # User guide
 
 This document describes Patternity Treasury for the people who use it. It applies to
-v0.5.3.
+v0.5.4.
 
 - [Install](#install)
 - [Terms](#terms)
@@ -20,7 +20,7 @@ v0.5.3.
 ## Install
 
 Download the file for your system from
-[release v0.5.3](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.5.3)
+[release v0.5.4](https://github.com/LexxXell/patternity-treasury/releases/tag/v0.5.4)
 and compare its SHA-256 with the line in `SHA256SUMS`.
 
 **Windows.** `Get-FileHash <file>` in PowerShell prints the hash. The installer has no
@@ -33,11 +33,11 @@ Privacy & Security → Open Anyway**.
 **Linux.** `sha256sum <file>` prints the hash.
 
 ```bash
-chmod +x patternity-treasury-0.5.3-x86_64.AppImage
-./patternity-treasury-0.5.3-x86_64.AppImage
+chmod +x patternity-treasury-0.5.4-x86_64.AppImage
+./patternity-treasury-0.5.4-x86_64.AppImage
 ```
 
-or `sudo apt install ./patternity-treasury-0.5.3-amd64.deb`.
+or `sudo apt install ./patternity-treasury-0.5.4-amd64.deb`.
 
 ---
 
@@ -90,6 +90,10 @@ the project and comes back after a recovery.
 **Wallets** shows the accounts with their balances, all addresses, and your contacts. An
 address has a label and a purpose, for example **Donations**. An archived address stays valid
 and is still watched.
+
+The chart on **Overview** shows the whole history. Zoom it with Ctrl and the wheel or with the
+buttons below it, drag it to move, double-click to see all of it. The dot is the present. The
+whole history is drawn from zero, a part of it from its lowest balance, which is written beside it.
 
 Next to the balance is its value in US dollars, at the price of CoinGecko. On testnet it only
 shows how it would look, the coins have no value. **Settings → Security** turns it off.
@@ -186,7 +190,7 @@ time of changes are public.
 If two installations changed the same record, the application shows both versions and
 you choose one.
 
-On mainnet no Data Contract is registered in v0.5.3. Use
+On mainnet no Data Contract is registered in v0.5.4. Use
 **Settings → Backups → Metadata backup** there.
 
 ---
