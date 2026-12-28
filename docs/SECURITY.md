@@ -4,8 +4,9 @@ This document applies to v0.5.5. There was no independent audit.
 
 ## Report a vulnerability
 
-Write privately to the owner of the repository. Do not open a public issue, and never send a
-recovery phrase.
+Use the [private form](https://github.com/LexxXell/patternity-treasury/security/advisories/new) of
+GitHub: only the owner of the repository sees the report. Do not open a public issue, and never
+send a recovery phrase.
 
 ## Protection
 
