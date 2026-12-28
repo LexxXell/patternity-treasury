@@ -24,14 +24,24 @@ void main () {
   gl_FragColor = vec4(color * alpha, alpha);
 }`
 
-const FRAME_MS = 1000 / 30
+/** The lights are slow, so half of the frames is enough. The grid answers the mouse and needs every one */
+const LIGHT_MS = 1000 / 30
 /** Drawn small and stretched: the lights have no detail to lose */
 const SCALE = .25
 /** The grid follows the mouse and drifts on, as in the hero of the Patternity site */
-const FOLLOW_MS = 180
+const FOLLOW_MS = 60
+/** Slower at first, so the grid does not jump to a mouse that has just come in */
+const ENTER_MS = 200
+const ENTER_FADE_MS = 160
 const DRIFT_MS = 480
 const CRUISE = .006
-const GRID = 128
+/** The fastest glide after the mouse has left, in pixels a millisecond */
+const MAX_GLIDE = .04
+/** Distance between the lines, see .grid-lines in the stylesheet */
+const GRID = 32
+
+const wrap = (value: number): number => ((value % GRID) + GRID) % GRID
+const limit = (value: number): number => Math.min(Math.max(value, -MAX_GLIDE), MAX_GLIDE)
 
 function createLight (canvas: HTMLCanvasElement): ((time: number, strength: number) => void) | null {
   const gl = canvas.getContext('webgl', { alpha: true, antialias: false, depth: false, powerPreference: 'low-power' })
@@ -84,6 +94,7 @@ function createLight (canvas: HTMLCanvasElement): ((time: number, strength: numb
  */
 export function Backdrop (props: { strength?: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const lines = useRef<HTMLElement>(null)
   const { strength = .4 } = props
 
   useEffect(() => {
@@ -98,36 +109,40 @@ export function Backdrop (props: { strength?: number }) {
     const still = matchMedia('(prefers-reduced-motion: reduce)')
     const grid = { x: 0, y: 0, followX: 0, followY: 0, targetX: 0, targetY: 0, speedX: -CRUISE / 2, speedY: CRUISE / 4, headingX: -.5, headingY: .25 }
     let pointer: { x: number, y: number } | null = null
+    let inside = 0
     let frame = 0
     let previous = 0
+    let lit = 0
     let clock = 40
 
-    const draw = (): void => {
-      light?.(clock, strength)
-      surface.style.setProperty('--grid-x', `${(grid.x + grid.followX).toFixed(2)}px`)
-      surface.style.setProperty('--grid-y', `${(grid.y + grid.followY).toFixed(2)}px`)
+    // A layer of its own: moving it repaints nothing, however large the display is
+    const place = (): void => {
+      if (lines.current != null) {
+        lines.current.style.transform = `translate3d(${wrap(grid.x + grid.followX).toFixed(2)}px, ${wrap(grid.y + grid.followY).toFixed(2)}px, 0)`
+      }
     }
+    const followTime = (): number => FOLLOW_MS + ENTER_MS * Math.exp(-inside / ENTER_FADE_MS)
     const step = (now: number): void => {
       frame = requestAnimationFrame(step)
-      const elapsed = previous === 0 ? FRAME_MS : now - previous
-
-      if (elapsed < FRAME_MS - 2) {
-        return
-      }
-
-      const time = Math.min(elapsed, 100)
-      const follow = 1 - Math.exp(-time / FOLLOW_MS)
-      const drift = 1 - Math.exp(-time / DRIFT_MS)
+      const time = previous === 0 ? 1000 / 60 : Math.min(now - previous, 100)
       const cruise = pointer == null ? CRUISE : 0
+      const drift = 1 - Math.exp(-time / DRIFT_MS)
       previous = now
-      clock += time / 1000 * .55
+      inside += time
+      const follow = 1 - Math.exp(-time / followTime())
       grid.speedX += (grid.headingX * cruise - grid.speedX) * drift
       grid.speedY += (grid.headingY * cruise - grid.speedY) * drift
-      grid.x = (grid.x + grid.speedX * time) % GRID
-      grid.y = (grid.y + grid.speedY * time) % GRID
+      grid.x += grid.speedX * time
+      grid.y += grid.speedY * time
       grid.followX += (grid.targetX - grid.followX) * follow
       grid.followY += (grid.targetY - grid.followY) * follow
-      draw()
+      place()
+
+      if (now - lit >= LIGHT_MS - 2) {
+        clock += Math.min(now - lit, 100) / 1000 * .55
+        lit = now
+        light?.(clock, strength)
+      }
     }
     const update = (): void => {
       cancelAnimationFrame(frame)
@@ -143,7 +158,9 @@ export function Backdrop (props: { strength?: number }) {
         return
       }
 
-      if (pointer != null) {
+      if (pointer == null) {
+        inside = 0
+      } else {
         const [x, y] = [event.clientX - pointer.x, event.clientY - pointer.y]
         const distance = Math.hypot(x, y)
 
@@ -158,11 +175,23 @@ export function Backdrop (props: { strength?: number }) {
       grid.targetX = ((event.clientX - bounds.left) / bounds.width - .5) * 36
       grid.targetY = ((event.clientY - bounds.top) / bounds.height - .5) * 24
     }
-    const leave = (): void => { pointer = null }
+    // The grid glides on with the speed it had, so leaving the block is not a stop
+    const leave = (): void => {
+      if (pointer == null) {
+        return
+      }
+
+      grid.speedX = limit(grid.speedX + (grid.targetX - grid.followX) / followTime())
+      grid.speedY = limit(grid.speedY + (grid.targetY - grid.followY) / followTime())
+      grid.targetX = grid.followX
+      grid.targetY = grid.followY
+      pointer = null
+    }
     const resize = new ResizeObserver(() => {
       canvas.width = Math.max(1, Math.round(canvas.clientWidth * SCALE))
       canvas.height = Math.max(1, Math.round(canvas.clientHeight * SCALE))
-      draw()
+      light?.(clock, strength)
+      place()
     })
 
     surface.classList.toggle('lit', light != null)
@@ -187,5 +216,10 @@ export function Backdrop (props: { strength?: number }) {
     }
   }, [strength])
 
-  return <canvas ref={ref} className='backdrop' aria-hidden='true' />
+  return (
+    <>
+      <span className='grid-lines' aria-hidden='true'><i ref={lines} /></span>
+      <canvas ref={ref} className='backdrop' aria-hidden='true' />
+    </>
+  )
 }

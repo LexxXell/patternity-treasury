@@ -6,6 +6,7 @@ released as packages.
 ## Unreleased
 
 - The mark of the application is redrawn: the nib has the same width as the letter.
+- The grid behind the balance answers the mouse three times faster and moves at the full rate of the display.
 
 ## v0.5.4 — 2026-12-28
 
