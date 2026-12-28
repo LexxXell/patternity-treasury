@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { formatCredits, formatDash, parseDash } from '../../../shared/money'
 import type { RecordData } from '../../../shared/types'
 import { DiscardButton } from '../DiscardButton'
@@ -12,7 +12,17 @@ const KINDS = { treasury: 'Treasury', project: 'Project', address: 'Address', pr
 const RECORD_CREDITS = 40_000_000n
 const LOCK_STATUS = { signed: 'Signed, not sent', broadcast: 'Waiting for the network lock', proved: 'Locked, not credited yet', done: 'Done', discarded: 'Discarded' }
 
-export function Platform () {
+/** Shows the block with the next step to a user who came from the status in the side bar */
+function point (): void {
+  const block = document.querySelector('.main .needs')
+  block?.scrollIntoView({ block: 'nearest' })
+
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    block?.animate([{ boxShadow: '0 0 0 0 rgba(245, 194, 107, .55)' }, { boxShadow: '0 0 0 12px rgba(245, 194, 107, 0)' }], { duration: 900, iterations: 2, easing: 'ease-out' })
+  }
+}
+
+export function Platform (props: { pointedAt: number }) {
   const view = useTreasury()
   const action = useAction()
   const { platform } = view
@@ -21,6 +31,8 @@ export function Platform () {
   const conflicts = platform.pending.filter(item => item.conflict != null)
   const locks = view.assetLocks.filter(lock => lock.status !== 'done' && lock.status !== 'discarded')
   const ready = platform.identityId != null && platform.contractId != null
+  // The one block where the user can go on: a conflict first, then the identity that publishing needs
+  const next = conflicts.length > 0 ? 'conflict' : platform.pending.length > 0 && platform.identityId == null ? 'identity' : platform.pending.length > 0 || platform.unread > 0 ? 'publish' : null
   const publishable = platform.pending.length - conflicts.length
   const incomplete = platform.unread > 0 && platform.pending.length === 0 && platform.initialized
   const title = platform.pending.length > 0
@@ -32,9 +44,20 @@ export function Platform () {
       ? 'Some records could not be read. Keep your backups until you can load and verify all projects, labels, notes and funding sources.'
       : platform.initialized ? 'The recovery phrase alone brings back all projects, labels, notes and funding sources.' : 'Projects, labels, notes and funding sources are kept only on this computer.'
 
+  useEffect(() => {
+    if (props.pointedAt === 0) {
+      return
+    }
+
+    // A new page is scrolled to its top first
+    const frame = requestAnimationFrame(point)
+
+    return () => cancelAnimationFrame(frame)
+  }, [props.pointedAt])
+
   return (
     <>
-      <Card title={title} actions={
+      <Card className={next === 'publish' ? 'needs' : ''} title={title} actions={
         <>
           <button disabled={action.busy || !ready} onClick={() => { void action.run(async () => await call('platform.pull', null)) }}>{action.busy ? 'Loading…' : 'Load changes'}</button>
           <button className='primary' disabled={action.busy || !ready || publishable === 0 || !view.recovery.complete} onClick={() => setDialog('synchronize')}>Publish</button>
@@ -52,7 +75,7 @@ export function Platform () {
         <p className='muted fine'>{[platform.lastSync != null && `Published ${ago(platform.lastSync)}`, platform.lastPull != null && `Loaded ${ago(platform.lastPull)}`, platform.lastResult].filter(Boolean).join(' · ')}</p>
       </Card>
       {conflicts.map(item => (
-        <Card key={item.id} title={`Conflict: ${item.title}`}>
+        <Card key={item.id} className='needs' title={`Conflict: ${item.title}`}>
           <p className='muted'>The record was changed on this computer and in another installation. Choose the version to keep.{(item.kind === 'project' || item.kind === 'address') && ' What belongs to it is published only after that, and stays with the version you keep: check its addresses and funding sources afterwards.'}</p>
           <div className='grid-2'>
             <Version title='This computer' data={item.conflict?.local} other={item.conflict?.remote} onChoose={() => { void action.run(async () => { await call('record.resolve', { id: item.id, choice: 'local' }) }) }} />
@@ -71,7 +94,7 @@ export function Platform () {
         </Card>
       ))}
       <div className='grid-2'>
-        <Card title='Identity' actions={platform.identityId != null && <button className='small' disabled={locks.length > 0} onClick={() => setDialog('topUp')}>Top up</button>}>
+        <Card className={next === 'identity' ? 'needs' : ''} title='Identity' actions={platform.identityId != null && <button className='small' disabled={locks.length > 0} onClick={() => setDialog('topUp')}>Top up</button>}>
           {platform.identityId != null
             ? (
               <dl className='facts'>

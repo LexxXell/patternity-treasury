@@ -303,7 +303,15 @@ async function screens (app: ElectronApplication, page: Page): Promise<void> {
   check('sources are filtered by type', await page.locator('tbody tr').count() === 1 && await page.locator('tbody tr', { hasText: 'Open source grant' }).count() === 1)
 
   await open(page, 'Settings')
-  await page.getByRole('tab', { name: 'Dash Platform' }).click()
+  const alert = page.getByRole('tab', { name: 'Dash Platform' }).locator('.alert')
+  check('the tab with unpublished changes has their number', Number(await alert.textContent()) > 0)
+  await open(page, 'Overview')
+  await page.locator('.side .sync').click()
+  check('the status in the side bar opens Dash Platform', await page.getByRole('tab', { name: 'Dash Platform' }).getAttribute('aria-selected') === 'true')
+  check('one block is marked as the next step', (await page.locator('.main .needs h2').allTextContents()).join().includes('unpublished change'))
+  await page.waitForTimeout(1200)
+  check('and it is in sight', await page.locator('.main .needs').evaluate(block => { const { top, bottom } = block.getBoundingClientRect(); return top >= 0 && bottom <= innerHeight }))
+  await page.screenshot({ path: join(output, 'attention.png') })
   await fits(page, 'Dash Platform')
   await page.waitForTimeout(300)
   await page.screenshot({ path: join(output, '35-platform.png') })
@@ -496,7 +504,8 @@ async function sharing (app: ElectronApplication, page: Page): Promise<void> {
     await page.locator('dialog button.primary').click()
   }
 
-  await page.locator('.card-preview img').waitFor()
+  // The document of a new link is written to testnet first
+  await page.locator('.card-preview img').waitFor({ timeout: 60_000 })
   const address = await page.getByLabel('Link', { exact: true }).textContent() ?? ''
   check('a private link is short', /#p\/[\w-]{22}$/.test(address), address.length)
   await page.waitForTimeout(250)
@@ -527,12 +536,20 @@ async function sharing (app: ElectronApplication, page: Page): Promise<void> {
   await page.screenshot({ path: join(output, 'link.png') })
   await page.keyboard.press('Escape')
   await page.screenshot({ path: join(output, 'sharing.png') })
-  await page.getByRole('button', { name: 'Make public…' }).click()
-  await fits(page, 'Make public')
-  await page.waitForTimeout(250)
-  await page.screenshot({ path: join(output, 'public.png') })
-  check('the public mode needs the name', await page.getByRole('button', { name: 'Make public', exact: true }).isDisabled())
-  await page.keyboard.press('Escape')
+  const publish = page.getByRole('button', { name: 'Make public…' })
+
+  // Not offered by a treasury that is public already
+  if (await publish.count() > 0) {
+    await publish.click()
+    await fits(page, 'Make public')
+    await page.waitForTimeout(250)
+    await page.screenshot({ path: join(output, 'public.png') })
+    check('the public mode needs the name', await page.getByRole('button', { name: 'Make public', exact: true }).isDisabled())
+    await page.keyboard.press('Escape')
+  } else {
+    check('a public treasury can be turned off', await page.getByRole('button', { name: 'Turn off…' }).isVisible())
+  }
+
   await link.getByRole('button', { name: 'Close…' }).click()
   await page.getByLabel('Master password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Close the link' }).click()

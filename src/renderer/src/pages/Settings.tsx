@@ -11,17 +11,19 @@ import { Sharing } from './Sharing'
 
 export type SettingsTab = 'organization' | 'security' | 'sharing' | 'platform' | 'backups' | 'details'
 
-export function Settings (props: { state: AppState, tab: SettingsTab, onTab: (tab: SettingsTab) => void, onChange: () => Promise<void> }) {
+export function Settings (props: { state: AppState, tab: SettingsTab, pointedAt: number, onTab: (tab: SettingsTab) => void, onChange: () => Promise<void> }) {
   const { tab } = props
+  const { pending, unread } = useTreasury().platform
+  const tone = pending.some(item => item.conflict != null) ? 'bad' : 'warn'
 
   return (
     <>
-      <Tabs<SettingsTab> value={tab} onChange={props.onTab} items={[{ id: 'organization', label: 'Organization' }, { id: 'security', label: 'Security' }, { id: 'sharing', label: 'Sharing' }, { id: 'platform', label: 'Dash Platform' }, { id: 'backups', label: 'Backups' }, { id: 'details', label: 'About' }]} />
+      <Tabs<SettingsTab> value={tab} onChange={props.onTab} items={[{ id: 'organization', label: 'Organization' }, { id: 'security', label: 'Security' }, { id: 'sharing', label: 'Sharing' }, { id: 'platform', label: 'Dash Platform', count: pending.length > 0 ? pending.length : unread, tone }, { id: 'backups', label: 'Backups' }, { id: 'details', label: 'About' }]} />
       {tab === 'organization' && <><General /><SignInName state={props.state} onChange={props.onChange} /></>}
       {tab === 'security' && <Security onChange={props.onChange} />}
       {tab === 'sharing' && <Sharing />}
       {tab === 'backups' && <Backups />}
-      {tab === 'platform' && <Platform />}
+      {tab === 'platform' && <Platform pointedAt={props.pointedAt} />}
       {tab === 'details' && <About />}
     </>
   )

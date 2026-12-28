@@ -30,6 +30,8 @@ export function App () {
   const [page, setPage] = useState<Page>('Overview')
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('organization')
   const [projectId, setProjectId] = useState<ProjectId>(undefined)
+  /** When the user asked to see what needs attention, 0 when they came on their own */
+  const [pointedAt, setPointedAt] = useState(0)
   const [dialog, setDialog] = useState<'send' | 'receive' | 'project' | null>(null)
   const [recipient, setRecipient] = useState('')
   const [searching, setSearching] = useState(false)
@@ -128,10 +130,12 @@ export function App () {
   const go = (next: Page, project?: ProjectId): void => {
     setPage(next)
     setProjectId(project)
+    setPointedAt(0)
   }
   const openPlatform = (): void => {
     setSettingsTab('platform')
     go('Settings')
+    setPointedAt(Date.now())
   }
   const failed = refresh.error ?? view.core.lastError
 
@@ -186,7 +190,7 @@ export function App () {
             {page === 'Wallets' && <Wallets canSend={canSend} onSend={address => { setRecipient(address); setDialog('send') }} onProject={id => go('Projects', id)} />}
             {page === 'Funding Sources' && <Funding />}
             {page === 'Reports' && <Reports />}
-            {page === 'Settings' && <Settings state={state} tab={settingsTab} onTab={setSettingsTab} onChange={reload} />}
+            {page === 'Settings' && <Settings state={state} tab={settingsTab} pointedAt={pointedAt} onTab={tab => { setSettingsTab(tab); setPointedAt(0) }} onChange={reload} />}
           </div>
         </main>
       </div>

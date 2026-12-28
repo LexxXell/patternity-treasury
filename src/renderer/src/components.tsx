@@ -102,10 +102,10 @@ export function Empty (props: { title: string, children: ReactNode, action?: Rea
   return <div className='empty'><strong>{props.title}</strong><p>{props.children}</p>{props.action}</div>
 }
 
-export function Tabs<T extends string> (props: { items: Array<{ id: T, label: string, count?: number }>, value: T, onChange: (id: T) => void }) {
+export function Tabs<T extends string> (props: { items: Array<{ id: T, label: string, count?: number, tone?: 'warn' | 'bad' }>, value: T, onChange: (id: T) => void }) {
   return (
     <div className='tabs' role='tablist'>
-      {props.items.map(({ id, label, count }) => <button key={id} type='button' role='tab' aria-selected={id === props.value} onClick={() => props.onChange(id)}>{label}{count != null && count > 0 && <small>{count}</small>}</button>)}
+      {props.items.map(({ id, label, count, tone }) => <button key={id} type='button' role='tab' aria-selected={id === props.value} onClick={() => props.onChange(id)}>{label}{count != null && count > 0 && <small className={tone != null ? `alert ${tone}` : undefined}>{count}</small>}</button>)}
     </div>
   )
 }
